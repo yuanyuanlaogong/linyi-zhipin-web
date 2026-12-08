@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html,
+  body {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Clean custom scrollbar inside the 1080x1920 vertical canvas */
+.vertical-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.vertical-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vertical-scroll::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 27, 0.14);
+  border-radius: 9999px;
+}
+
+.vertical-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 24, 27, 0.25);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "临沂直聘 · 招工找活通",
+  "description": "面向临沂本地招工、临时零工、外地务工及正规国外劳务信息的竖屏招工服务平台。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,90 @@
+export type AppPage = 'home' | 'hire' | 'find' | 'messages';
+
+export type HireTab = 'quick_local' | 'overseas' | 'temporary';
+
+export type FindTab = 'local' | 'out_of_town' | 'overseas' | 'temporary';
+
+export type PublishType = 'text' | 'image' | 'video';
+
+export type SettlementMethod = '日结' | '周结' | '月结' | '完工结' | '面议';
+
+export interface JobListing {
+  id: string;
+  category: FindTab;
+  publishType: PublishType;
+  title: string;
+  companyName: string;
+  jobContent: string;
+  workingHours: string;
+  location: string;
+  district: string;
+  salary: string;
+  settlementMethod: SettlementMethod;
+  requirements: string;
+  otherNotes: string;
+  benefits: string[];
+  onlineChatEnabled: boolean;
+  contactName: string;
+  contactPhone: string;
+  contactWechat?: string;
+  hidePhonePartial?: boolean;
+  mediaImage?: string;
+  mediaVideoUrl?: string;
+  mediaCaption?: string;
+  postedAt: string;
+  // Overseas specific fields
+  country?: string;
+  contractTerm?: string;
+  processingCycle?: string;
+  // Temporary worker specific fields
+  headcount?: number;
+  workDate?: string;
+}
+
+export interface BannerItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  actionLabel: string;
+  targetCategory: FindTab;
+  imageUrl: string;
+  fallbackGradient: string;
+}
+
+export type AnnouncementCategory = '系统通知' | '招工政策' | '重要公告';
+
+export interface AnnouncementItem {
+  id: string;
+  category: AnnouncementCategory;
+  title: string;
+  publishedAt: string;
+  summary: string;
+  content: string[];
+  department: string;
+}
+
+export interface BigScreenSlide {
+  id: string;
+  title: string;
+  copy: string;
+  imageUrl: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender: 'worker' | 'employer';
+  text: string;
+  timestamp: string;
+}
+
+export interface ChatThread {
+  id: string;
+  jobId: string;
+  jobTitle: string;
+  employerName: string;
+  contactPhone: string;
+  salary: string;
+  location: string;
+  messages: ChatMessage[];
+  unreadCount: number;
+}
