@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { LockKeyhole, Smartphone, X } from 'lucide-react';
 import { maskPhoneMiddle } from '../utils/phone';
+import { sendSmsCode, smsLogin } from '../api/auth';
+import { setToken } from '../api/http';
 
 interface PhoneLoginModalProps {
   open: boolean;
@@ -15,9 +17,11 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
 }) => {
   const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
-  const [generatedCode, setGeneratedCode] = useState<string | null>(null);
+  const [codeSent, setCodeSent] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -36,7 +40,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
 
   if (!open) return null;
 
-  const handleSendCode = () => {
+  const handleSendCode = async () => {
     setError(null);
     const trimmed = phone.trim();
     if (!/^1[3-9]\d{9}$/.test(trimmed)) {
@@ -44,12 +48,19 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
       return;
     }
 
-    const randomCode = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedCode(randomCode);
-    setCountdown(60);
+    setSending(true);
+    try {
+      await sendSmsCode(trimmed);
+      setCodeSent(true);
+      setCountdown(60);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '验证码发送失败，请稍后重试');
+    } finally {
+      setSending(false);
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     const trimmedPhone = phone.trim();
@@ -59,7 +70,7 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
       setError('请输入正确的 11 位手机号码');
       return;
     }
-    if (!generatedCode) {
+    if (!codeSent) {
       setError('请先点击获取短信验证码');
       return;
     }
@@ -67,16 +78,23 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
       setError('请输入 6 位数字验证码');
       return;
     }
-    if (trimmedCode !== generatedCode) {
-      setError('验证码不正确，请核对后重新输入');
-      return;
-    }
 
-    setPhone('');
-    setCode('');
-    setGeneratedCode(null);
-    setCountdown(0);
-    onLoginSuccess(trimmedPhone);
+    setSubmitting(true);
+    try {
+      const result = await smsLogin(trimmedPhone, trimmedCode, 1);
+      if (result.token) {
+        setToken(result.token);
+      }
+      setPhone('');
+      setCode('');
+      setCodeSent(false);
+      setCountdown(0);
+      onLoginSuccess(result.phone || trimmedPhone);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '登录失败，请稍后重试');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -161,38 +179,31 @@ export const PhoneLoginModal: React.FC<PhoneLoginModalProps> = ({
               </div>
               <button
                 type="button"
-                disabled={countdown > 0}
+                disabled={countdown > 0 || sending}
                 onClick={handleSendCode}
                 className="min-h-[48px] @[720px]:min-h-[56px] px-4 @[720px]:px-6 rounded-xl bg-stone-100 hover:bg-stone-200 disabled:bg-stone-100 disabled:text-stone-400 text-xs @[720px]:text-base font-semibold text-[#1E40AF] whitespace-nowrap shrink-0 transition-colors tabular-nums"
               >
-                {countdown > 0 ? `${countdown}s 后重发` : '获取验证码'}
+                {sending
+                  ? '发送中...'
+                  : countdown > 0
+                    ? `${countdown}s 后重发`
+                    : '获取验证码'}
               </button>
             </div>
           </div>
 
-          {generatedCode && (
+          {codeSent && (
             <div className="rounded-xl bg-blue-50/80 border border-blue-200/80 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs @[720px]:text-sm text-[#1E40AF]">
-              <span>
-                已发送至 {maskPhoneMiddle(phone)}，本次验证码：
-                <strong className="font-mono tabular-nums text-sm @[720px]:text-base">
-                  {generatedCode}
-                </strong>
-              </span>
-              <button
-                type="button"
-                onClick={() => setCode(generatedCode)}
-                className="font-semibold underline whitespace-nowrap shrink-0"
-              >
-                自动填入
-              </button>
+              <span>验证码已发送至 {maskPhoneMiddle(phone)}，请查收短信</span>
             </div>
           )}
 
           <button
             type="submit"
-            className="w-full h-12 @[720px]:h-14 rounded-xl bg-[#1E40AF] hover:bg-[#1E3A8A] text-white font-bold text-sm @[720px]:text-lg transition-colors"
+            disabled={submitting}
+            className="w-full h-12 @[720px]:h-14 rounded-xl bg-[#1E40AF] hover:bg-[#1E3A8A] disabled:bg-[#1E40AF]/60 text-white font-bold text-sm @[720px]:text-lg transition-colors"
           >
-            登录并继续沟通
+            {submitting ? '登录中...' : '登录并继续沟通'}
           </button>
         </form>
       </div>

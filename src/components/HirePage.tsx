@@ -13,6 +13,19 @@ import {
 } from 'lucide-react';
 import { ScanUploadModal } from './ScanUploadModal';
 import { assetUrl } from '../utils/assets';
+import { submitJob } from '../api/job';
+import { uploadFile, fetchRegionTree } from '../api/file';
+import { RegionTreeNode } from '../api/types';
+import {
+  PUBLISH_TYPE_TO_CODE,
+  SALARY_UNIT_TO_CODE,
+  SETTLEMENT_TO_CODE,
+  WELFARE_LABEL_TO_CODE,
+  LINYI_PROVINCE_CODE,
+  LINYI_CITY_CODE,
+  LINYI_DISTRICT_CODES,
+} from '../api/mappings';
+import { AppJobSubmitRequest } from '../api/types';
 import {
   BENEFIT_OPTIONS,
   LINYI_DISTRICTS,
@@ -31,6 +44,7 @@ interface HirePageProps {
   onChangeTab: (tab: HireTab) => void;
   jobs: JobListing[];
   onPublishJob: (job: JobListing) => void;
+  onPublishSuccess: (tab: FindTab) => void;
   onViewPublishedJob: (job: JobListing, targetFindTab: FindTab) => void;
 }
 
@@ -76,11 +90,20 @@ const COPY_TEMPLATES = [
   },
 ];
 
+/** 从 "6500 - 8000" 或 "220" 这类字符串解析出 min/max 数字 */
+function parseSalaryRange(input: string): { min: number; max: number } {
+  const nums = (input.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  if (nums.length === 0) return { min: 0, max: 0 };
+  if (nums.length === 1) return { min: nums[0], max: nums[0] };
+  return { min: Math.min(nums[0], nums[1]), max: Math.max(nums[0], nums[1]) };
+}
+
 export const HirePage: React.FC<HirePageProps> = ({
   activeTab,
   onChangeTab,
   jobs,
   onPublishJob,
+  onPublishSuccess,
   onViewPublishedJob,
 }) => {
   // 1. 快捷发布招聘（默认临沂） state
@@ -92,6 +115,12 @@ export const HirePage: React.FC<HirePageProps> = ({
   const [locationScope, setLocationScope] = useState<'linyi' | 'other'>('linyi');
   const [linyiDistrict, setLinyiDistrict] = useState('兰山区');
   const [otherCity, setOtherCity] = useState('');
+  const [regionTree, setRegionTree] = useState<RegionTreeNode[]>([]);
+  const [selectedProvince, setSelectedProvince] = useState<string>('');
+  const [selectedCity, setSelectedCity] = useState<string>('');
+  const [otherProvinceCode, setOtherProvinceCode] = useState<number>();
+  const [otherCityCode, setOtherCityCode] = useState<number>();
+  const [otherDistrictCode, setOtherDistrictCode] = useState<number>();
   const [detailAddress, setDetailAddress] = useState('临沂市兰山区双岭路物流园');
   const [salaryNum, setSalaryNum] = useState('6500 - 8000');
   const [salaryUnit, setSalaryUnit] = useState<'元/月' | '元/天' | '元/小时' | '计件'>('元/月');
@@ -106,6 +135,8 @@ export const HirePage: React.FC<HirePageProps> = ({
   const [mediaImage, setMediaImage] = useState(SAMPLE_IMAGES[0].url);
   const [mediaVideoUrl, setMediaVideoUrl] = useState('');
   const [mediaCaption, setMediaCaption] = useState('');
+  const [mediaFileToken, setMediaFileToken] = useState<string | undefined>();
+  const [mediaUploading, setMediaUploading] = useState(false);
 
   // 2. 国外劳务信息 state
   const [overseasCountry, setOverseasCountry] = useState('新加坡');
@@ -139,6 +170,7 @@ export const HirePage: React.FC<HirePageProps> = ({
   const [tempContactPhone, setTempContactPhone] = useState('');
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [scanUploadMode, setScanUploadMode] = useState<'image' | 'video' | null>(null);
   const [publishedResult, setPublishedResult] = useState<{
     job: JobListing;
@@ -153,29 +185,59 @@ export const HirePage: React.FC<HirePageProps> = ({
     );
   };
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // 加载行政区树（用于外地城市省市级联选择）
+  React.useEffect(() => {
+    fetchRegionTree()
+      .then((tree) => setRegionTree(tree ?? []))
+      .catch(() => {
+        // 行政区加载失败时保留自由文本输入
+      });
+  }, []);
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setMediaImage(url);
-      if (!mediaCaption) {
-        setMediaCaption(file.name.replace(/\.[^/.]+$/, ''));
-      }
+    if (!file) return;
+    // 先本地预览
+    const url = URL.createObjectURL(file);
+    setMediaImage(url);
+    if (!mediaCaption) {
+      setMediaCaption(file.name.replace(/\.[^/.]+$/, ''));
+    }
+    // 上传到后端（场景1：招聘图片）
+    setMediaUploading(true);
+    try {
+      const result = await uploadFile(file, 1);
+      setMediaFileToken(result.fileToken);
+      setMediaImage(result.fileUrl);
+    } catch {
+      setFormError('图片上传失败，请重试或改用文字发布');
+    } finally {
+      setMediaUploading(false);
     }
   };
 
-  const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const url = URL.createObjectURL(file);
-      setMediaVideoUrl(url);
-      if (!mediaCaption) {
-        setMediaCaption(file.name.replace(/\.[^/.]+$/, ''));
-      }
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setMediaVideoUrl(url);
+    if (!mediaCaption) {
+      setMediaCaption(file.name.replace(/\.[^/.]+$/, ''));
+    }
+    // 上传到后端（场景2：招聘视频）
+    setMediaUploading(true);
+    try {
+      const result = await uploadFile(file, 2);
+      setMediaFileToken(result.fileToken);
+      setMediaVideoUrl(result.fileUrl);
+    } catch {
+      setFormError('视频上传失败，请重试或改用文字发布');
+    } finally {
+      setMediaUploading(false);
     }
   };
 
-  const handleQuickPublishSubmit = (e: React.FormEvent) => {
+  const handleQuickPublishSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -192,48 +254,87 @@ export const HirePage: React.FC<HirePageProps> = ({
       return;
     }
 
-    const fullLocation =
-      locationScope === 'linyi'
-        ? detailAddress.trim() || `山东省临沂市${linyiDistrict}`
-        : `${otherCity.trim()} · ${detailAddress.trim() || '厂区直招'}`;
-
-    const newJob: JobListing = {
-      id: `job-${Date.now()}`,
-      category: locationScope === 'linyi' ? 'local' : 'out_of_town',
-      publishType,
-      title: title.trim(),
-      companyName: companyName.trim() || '临沂直招用工方',
-      jobContent: jobContent.trim(),
-      workingHours: workingHours.trim(),
-      location: fullLocation,
-      district: locationScope === 'linyi' ? linyiDistrict : otherCity.trim(),
-      salary: `${salaryNum.trim()} ${salaryUnit}`,
-      settlementMethod,
-      requirements: requirements.trim() || '身体健康，踏实肯干',
-      otherNotes: otherNotes.trim() || '待遇面议或按现场约定标准执行，不收取任何中介押金。',
-      benefits: selectedBenefits,
-      onlineChatEnabled: true,
-      contactName: contactName.trim(),
+    const salaryRange = parseSalaryRange(salaryNum);
+    const category = locationScope === 'linyi' ? 'local' : 'out_of_town';
+    const req: AppJobSubmitRequest = {
+      jobTitle: title.trim(),
+      jobCategory: 1,
+      regionType: locationScope === 'linyi' ? 1 : 2,
+      publishType: PUBLISH_TYPE_TO_CODE[publishType],
+      employerName: companyName.trim() || '临沂直招用工方',
+      contactPerson: contactName.trim(),
       contactPhone: contactPhone.trim(),
       contactWechat: contactWechat.trim() || undefined,
-      hidePhonePartial,
-      mediaImage: publishType === 'image' ? mediaImage : undefined,
-      mediaVideoUrl: publishType === 'video' ? mediaVideoUrl || undefined : undefined,
+      salaryMin: salaryRange.min,
+      salaryMax: salaryRange.max,
+      salaryUnit: SALARY_UNIT_TO_CODE[salaryUnit] ?? 1,
+      settlementMethod: SETTLEMENT_TO_CODE[settlementMethod] ?? 3,
+      workContent: jobContent.trim(),
+      workTime: workingHours.trim(),
+      requirements: requirements.trim() || '身体健康，踏实肯干',
+      otherNotes: otherNotes.trim() || undefined,
+      welfareCodes: selectedBenefits
+        .map((b) => WELFARE_LABEL_TO_CODE[b] ?? 0)
+        .filter((c) => c > 0),
+      detailAddress:
+        detailAddress.trim() ||
+        (locationScope === 'linyi'
+          ? `山东省临沂市${linyiDistrict}`
+          : otherCity.trim()),
+      provinceCode:
+        locationScope === 'linyi'
+          ? LINYI_PROVINCE_CODE
+          : otherProvinceCode,
+      cityCode:
+        locationScope === 'linyi' ? LINYI_CITY_CODE : otherCityCode,
+      districtCode:
+        locationScope === 'linyi'
+          ? LINYI_DISTRICT_CODES[linyiDistrict]
+          : otherDistrictCode,
       mediaCaption:
-        publishType !== 'text'
-          ? mediaCaption.trim() || '工作现场环境展示'
-          : undefined,
-      postedAt: '刚刚发布',
+        publishType !== 'text' ? mediaCaption.trim() || '工作现场环境展示' : undefined,
+      mediaFileToken: publishType !== 'text' ? mediaFileToken : undefined,
     };
 
-    onPublishJob(newJob);
-    setPublishedResult({
-      job: newJob,
-      findTab: locationScope === 'linyi' ? 'local' : 'out_of_town',
-    });
+    setSubmitting(true);
+    try {
+      await submitJob(req);
+      // 用本地构造的 JobListing 做即时展示
+      const newJob: JobListing = {
+        id: `job-${Date.now()}`,
+        category,
+        publishType,
+        title: title.trim(),
+        companyName: req.employerName,
+        jobContent: req.workContent,
+        workingHours: req.workTime,
+        location: req.detailAddress ?? '',
+        district: locationScope === 'linyi' ? linyiDistrict : otherCity.trim(),
+        salary: `${salaryNum.trim()} ${salaryUnit}`,
+        settlementMethod,
+        requirements: req.requirements,
+        otherNotes: req.otherNotes ?? '',
+        benefits: selectedBenefits,
+        onlineChatEnabled: true,
+        contactName: req.contactPerson,
+        contactPhone: req.contactPhone,
+        contactWechat: req.contactWechat,
+        mediaImage: publishType === 'image' ? mediaImage : undefined,
+        mediaVideoUrl: publishType === 'video' ? mediaVideoUrl || undefined : undefined,
+        mediaCaption: req.mediaCaption,
+        postedAt: '等待审核',
+      };
+      onPublishJob(newJob);
+      onPublishSuccess(category);
+      setPublishedResult({ job: newJob, findTab: category });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : '发布失败，请稍后重试');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleOverseasSubmit = (e: React.FormEvent) => {
+  const handleOverseasSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -249,35 +350,66 @@ export const HirePage: React.FC<HirePageProps> = ({
       return;
     }
 
-    const newJob: JobListing = {
-      id: `job-overseas-${Date.now()}`,
-      category: 'overseas',
-      publishType: 'text',
-      title: overseasTitle.trim(),
-      companyName: overseasCompany.trim() || '正规外派劳务合作机构',
-      jobContent: overseasContent.trim(),
-      workingHours: '按目标国家法定工时及加班倍率执行',
-      location: `${overseasCountry}指定用工项目基地`,
-      district: overseasCountry,
-      country: overseasCountry,
+    const salaryRange = parseSalaryRange(overseasSalary);
+    const req: AppJobSubmitRequest = {
+      jobTitle: overseasTitle.trim(),
+      jobCategory: 2,
+      publishType: 1,
+      employerName: overseasCompany.trim() || '正规外派劳务合作机构',
+      contactPerson: overseasContactName.trim(),
+      contactPhone: overseasContactPhone.trim(),
+      salaryMin: salaryRange.min,
+      salaryMax: salaryRange.max,
+      salaryUnit: 1,
+      settlementMethod: SETTLEMENT_TO_CODE[overseasSettlement] ?? 3,
+      workContent: overseasContent.trim(),
+      workTime: '按目标国家法定工时及加班倍率执行',
+      requirements: overseasRequirements.trim(),
+      otherNotes: overseasNotes.trim() || undefined,
+      welfareCodes: [2, 3, 7],
+      countryName: overseasCountry,
       contractTerm: overseasContract,
       processingCycle: overseasCycle,
-      salary: `${overseasSalary.trim()} 元/月`,
-      settlementMethod: overseasSettlement,
-      requirements: overseasRequirements.trim(),
-      otherNotes: overseasNotes.trim(),
-      benefits: ['包住', '交社保', '按时发薪'],
-      onlineChatEnabled: overseasChatEnabled,
-      contactName: overseasContactName.trim(),
-      contactPhone: overseasContactPhone.trim(),
-      postedAt: '刚刚发布',
+      detailAddress: `${overseasCountry}指定用工项目基地`,
     };
 
-    onPublishJob(newJob);
-    setPublishedResult({ job: newJob, findTab: 'overseas' });
+    setSubmitting(true);
+    try {
+      await submitJob(req);
+      const newJob: JobListing = {
+        id: `job-overseas-${Date.now()}`,
+        category: 'overseas',
+        publishType: 'text',
+        title: overseasTitle.trim(),
+        companyName: req.employerName,
+        jobContent: overseasContent.trim(),
+        workingHours: req.workTime,
+        location: `${overseasCountry}指定用工项目基地`,
+        district: overseasCountry,
+        country: overseasCountry,
+        contractTerm: overseasContract,
+        processingCycle: overseasCycle,
+        salary: `${overseasSalary.trim()} 元/月`,
+        settlementMethod: overseasSettlement,
+        requirements: overseasRequirements.trim(),
+        otherNotes: overseasNotes.trim(),
+        benefits: ['包住', '交社保', '按时发薪'],
+        onlineChatEnabled: overseasChatEnabled,
+        contactName: overseasContactName.trim(),
+        contactPhone: overseasContactPhone.trim(),
+        postedAt: '等待审核',
+      };
+      onPublishJob(newJob);
+      onPublishSuccess('overseas');
+      setPublishedResult({ job: newJob, findTab: 'overseas' });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : '发布失败，请稍后重试');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleTempSubmit = (e: React.FormEvent) => {
+  const handleTempSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
@@ -293,31 +425,65 @@ export const HirePage: React.FC<HirePageProps> = ({
       return;
     }
 
-    const newJob: JobListing = {
-      id: `job-temp-${Date.now()}`,
-      category: 'temporary',
-      publishType: 'text',
-      title: `【急招${tempHeadcount}人】${tempTitle.trim()}`,
-      companyName: tempCompany.trim() || `临沂${tempDistrict}临时用工方`,
-      jobContent: tempContent.trim(),
-      workingHours: tempHours.trim(),
-      location: tempLocation.trim() || `临沂市${tempDistrict}`,
-      district: tempDistrict,
-      salary: tempWage.trim(),
-      settlementMethod: tempSettlement,
+    const wageRange = parseSalaryRange(tempWage);
+    const req: AppJobSubmitRequest = {
+      jobTitle: `【急招${tempHeadcount}人】${tempTitle.trim()}`,
+      jobCategory: 3,
+      regionType: 1, // 临时工为临沂本地
+      publishType: 1,
+      employerName: tempCompany.trim() || `临沂${tempDistrict}临时用工方`,
+      contactPerson: tempContactName.trim(),
+      contactPhone: tempContactPhone.trim(),
+      salaryMin: wageRange.min,
+      salaryMax: wageRange.max,
+      salaryUnit: 2, // 临时工多为元/天
+      settlementMethod: SETTLEMENT_TO_CODE[tempSettlement] ?? 1,
+      workContent: tempContent.trim(),
+      workTime: tempHours.trim(),
       requirements: tempRequirements.trim(),
       otherNotes: `${tempWorkDate}；严格按约定工价现结，请携带身份证原件报到。`,
-      benefits: ['按时发薪'],
-      onlineChatEnabled: tempChatEnabled,
-      contactName: tempContactName.trim(),
-      contactPhone: tempContactPhone.trim(),
-      headcount: tempHeadcount,
-      workDate: tempWorkDate,
-      postedAt: '刚刚发布',
+      welfareCodes: [7],
+      recruitCount: tempHeadcount,
+      workDateText: tempWorkDate,
+      detailAddress: tempLocation.trim() || `临沂市${tempDistrict}`,
+      provinceCode: LINYI_PROVINCE_CODE,
+      cityCode: LINYI_CITY_CODE,
+      districtCode: LINYI_DISTRICT_CODES[tempDistrict],
     };
 
-    onPublishJob(newJob);
-    setPublishedResult({ job: newJob, findTab: 'temporary' });
+    setSubmitting(true);
+    try {
+      await submitJob(req);
+      const newJob: JobListing = {
+        id: `job-temp-${Date.now()}`,
+        category: 'temporary',
+        publishType: 'text',
+        title: req.jobTitle,
+        companyName: req.employerName,
+        jobContent: req.workContent,
+        workingHours: req.workTime,
+        location: req.detailAddress ?? '',
+        district: tempDistrict,
+        salary: tempWage.trim(),
+        settlementMethod: tempSettlement,
+        requirements: req.requirements,
+        otherNotes: req.otherNotes ?? '',
+        benefits: ['按时发薪'],
+        onlineChatEnabled: tempChatEnabled,
+        contactName: req.contactPerson,
+        contactPhone: req.contactPhone,
+        headcount: tempHeadcount,
+        workDate: tempWorkDate,
+        postedAt: '等待审核',
+      };
+      onPublishJob(newJob);
+      onPublishSuccess('temporary');
+      setPublishedResult({ job: newJob, findTab: 'temporary' });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : '发布失败，请稍后重试');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const activeTempJobs = jobs.filter((j) => j.category === 'temporary');
@@ -681,13 +847,94 @@ export const HirePage: React.FC<HirePageProps> = ({
                   ))}
                 </div>
               ) : (
-                <input
-                  type="text"
-                  value={otherCity}
-                  onChange={(e) => setOtherCity(e.target.value)}
-                  placeholder="填写外地工作省市（如：青岛 · 黄岛区、江苏 · 苏州）"
-                  className="w-full h-11 @[720px]:h-13 px-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
-                />
+                <div className="space-y-2.5">
+                  {regionTree.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2">
+                      <select
+                        value={selectedProvince}
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          setSelectedProvince(name);
+                          setSelectedCity('');
+                          setOtherCity(name);
+                          const prov = regionTree.find((p) => p.name === name);
+                          setOtherProvinceCode(prov?.code);
+                          setOtherCityCode(undefined);
+                          setOtherDistrictCode(undefined);
+                        }}
+                        className="h-11 @[720px]:h-13 px-2 rounded-xl border border-stone-200 bg-white text-xs @[720px]:text-base text-zinc-800 focus:outline-none focus:border-[#1E40AF]"
+                      >
+                        <option value="">选择省份</option>
+                        {regionTree.map((p) => (
+                          <option key={p.code} value={p.name}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={selectedCity}
+                        disabled={!selectedProvince}
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          setSelectedCity(name);
+                          setOtherCity(`${selectedProvince} · ${name}`);
+                          const city = regionTree
+                            .find((p) => p.name === selectedProvince)
+                            ?.children?.find((c) => c.name === name);
+                          setOtherCityCode(city?.code);
+                          setOtherDistrictCode(undefined);
+                        }}
+                        className="h-11 @[720px]:h-13 px-2 rounded-xl border border-stone-200 bg-white text-xs @[720px]:text-base text-zinc-800 disabled:bg-stone-50 focus:outline-none focus:border-[#1E40AF]"
+                      >
+                        <option value="">选择城市</option>
+                        {(regionTree
+                          .find((p) => p.name === selectedProvince)
+                          ?.children ?? []
+                        ).map((c) => (
+                          <option key={c.code} value={c.name}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={otherDistrictCode ? String(otherDistrictCode) : ''}
+                        disabled={!selectedCity}
+                        onChange={(e) => {
+                          const code = Number(e.target.value);
+                          setOtherDistrictCode(code);
+                          const district = regionTree
+                            .find((p) => p.name === selectedProvince)
+                            ?.children?.find((c) => c.name === selectedCity)
+                            ?.children?.find((d) => d.code === code);
+                          if (district) {
+                            setOtherCity(
+                              `${selectedProvince} · ${selectedCity} · ${district.name}`
+                            );
+                          }
+                        }}
+                        className="h-11 @[720px]:h-13 px-2 rounded-xl border border-stone-200 bg-white text-xs @[720px]:text-base text-zinc-800 disabled:bg-stone-50 focus:outline-none focus:border-[#1E40AF]"
+                      >
+                        <option value="">选择区县</option>
+                        {(regionTree
+                          .find((p) => p.name === selectedProvince)
+                          ?.children?.find((c) => c.name === selectedCity)
+                          ?.children ?? []
+                        ).map((d) => (
+                          <option key={d.code} value={d.code}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                  <input
+                    type="text"
+                    value={otherCity}
+                    onChange={(e) => setOtherCity(e.target.value)}
+                    placeholder="填写外地工作省市（如：青岛 · 黄岛区、江苏 · 苏州）"
+                    className="w-full h-11 @[720px]:h-13 px-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
+                  />
+                </div>
               )}
 
               <div className="relative">
@@ -846,9 +1093,10 @@ export const HirePage: React.FC<HirePageProps> = ({
 
           <button
             type="submit"
-            className="w-full h-13 @[720px]:h-16 rounded-2xl bg-[#1E40AF] hover:bg-[#1E3A8A] text-white font-bold text-sm @[720px]:text-xl shadow-sm active:scale-[0.99] transition-all"
+            disabled={submitting}
+            className="w-full h-13 @[720px]:h-16 rounded-2xl bg-[#1E40AF] hover:bg-[#1E3A8A] disabled:bg-[#1E40AF]/60 text-white font-bold text-sm @[720px]:text-xl shadow-sm active:scale-[0.99] transition-all"
           >
-            立即发布招聘信息
+            {submitting ? '发布中...' : '立即发布招聘信息'}
           </button>
         </form>
       )}
@@ -1022,9 +1270,10 @@ export const HirePage: React.FC<HirePageProps> = ({
 
             <button
               type="submit"
-              className="w-full h-13 @[720px]:h-16 rounded-2xl bg-[#1E40AF] hover:bg-[#1E3A8A] text-white font-bold text-sm @[720px]:text-xl transition-all"
+              disabled={submitting}
+              className="w-full h-13 @[720px]:h-16 rounded-2xl bg-[#1E40AF] hover:bg-[#1E3A8A] disabled:bg-[#1E40AF]/60 text-white font-bold text-sm @[720px]:text-xl transition-all"
             >
-              发布国外劳务信息
+              {submitting ? '发布中...' : '发布国外劳务信息'}
             </button>
           </form>
 
@@ -1252,9 +1501,10 @@ export const HirePage: React.FC<HirePageProps> = ({
 
             <button
               type="submit"
-              className="w-full h-13 @[720px]:h-16 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] text-white font-bold text-sm @[720px]:text-xl transition-all"
+              disabled={submitting}
+              className="w-full h-13 @[720px]:h-16 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] disabled:bg-[#C2410C]/60 text-white font-bold text-sm @[720px]:text-xl transition-all"
             >
-              立即发布临沂临时工
+              {submitting ? '发布中...' : '立即发布临沂临时工'}
             </button>
           </form>
 

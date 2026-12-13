@@ -22,6 +22,7 @@ interface FindJobPageProps {
   activeTab: FindTab;
   onChangeTab: (tab: FindTab) => void;
   jobs: JobListing[];
+  jobsLoading?: boolean;
   onSelectJob: (job: JobListing) => void;
   onStartChat: (job: JobListing) => void;
   loggedInPhone: string | null;
@@ -40,6 +41,7 @@ export const FindJobPage: React.FC<FindJobPageProps> = ({
   activeTab,
   onChangeTab,
   jobs,
+  jobsLoading,
   onSelectJob,
   onStartChat,
   loggedInPhone,
@@ -244,7 +246,13 @@ export const FindJobPage: React.FC<FindJobPageProps> = ({
       </div>
 
       {/* 岗位列表 */}
-      {filteredJobs.length === 0 ? (
+      {jobsLoading && filteredJobs.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-stone-200 p-8 @[720px]:p-12 text-center space-y-3">
+          <div className="text-sm @[720px]:text-lg font-semibold text-zinc-800">
+            正在加载招工信息...
+          </div>
+        </div>
+      ) : filteredJobs.length === 0 ? (
         <div className="rounded-2xl bg-white border border-stone-200 p-8 @[720px]:p-12 text-center space-y-3">
           <div className="text-sm @[720px]:text-lg font-semibold text-zinc-800">
             当前筛选条件下暂无匹配招工信息

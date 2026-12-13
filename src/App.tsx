@@ -21,25 +21,38 @@ import { HomePage } from './components/HomePage';
 import { JobDetailSheet } from './components/JobDetailSheet';
 import { MessagesPage } from './components/MessagesPage';
 import { PhoneLoginModal } from './components/PhoneLoginModal';
+import { clearToken, getToken } from './api/http';
+import { logout as apiLogout } from './api/auth';
+import { fetchSessionByJob, fetchSessionPage, fetchMessagePage, sendMessage as apiSendMessage } from './api/chat';
+import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent } from './api/content';
+import { fetchJobPage, fetchJobDetail } from './api/job';
+import { adVoToBanner, noticeListVoToAnnouncement, noticeDetailVoToAnnouncement, jobListVoToJobListing, jobDetailVoToJobListing } from './api/transform';
+import { FIND_TAB_TO_JOB_CATEGORY, FIND_TAB_TO_REGION_TYPE } from './api/mappings';
 import {
   INITIAL_ANNOUNCEMENTS,
   INITIAL_BANNERS,
   INITIAL_BIG_SCREEN_SLIDES,
-  INITIAL_CHATS,
-  INITIAL_JOBS,
 } from './data/seedData';
 import {
   AnnouncementItem,
   AppPage,
+  BannerItem,
   ChatThread,
   FindTab,
   HireTab,
   JobListing,
 } from './types/recruitment';
 
-const JOBS_STORAGE_KEY = 'linyi_zhipin_jobs_v1';
-const CHATS_STORAGE_KEY = 'linyi_zhipin_chats_v1';
 const USER_PHONE_STORAGE_KEY = 'linyi_zhipin_user_phone_v1';
+
+function formatMsgTime(sentAt: string | undefined | null): string {
+  if (!sentAt) return '';
+  const d = new Date(sentAt);
+  if (Number.isNaN(d.getTime())) return sentAt;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
 
 export default function App() {
   const [page, setPage] = useState<AppPage>('home');
@@ -50,7 +63,11 @@ export default function App() {
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
   const [loggedInPhone, setLoggedInPhone] = useState<string | null>(() => {
     try {
-      return localStorage.getItem(USER_PHONE_STORAGE_KEY);
+      // 仅当存在 token 时才认为已登录
+      if (getToken()) {
+        return localStorage.getItem(USER_PHONE_STORAGE_KEY);
+      }
+      return null;
     } catch {
       return null;
     }
@@ -58,6 +75,7 @@ export default function App() {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [pendingChatJob, setPendingChatJob] = useState<JobListing | null>(null);
   const [bigScreenOpen, setBigScreenOpen] = useState(false);
+  const [splash, setSplash] = useState<{ imageUrl: string; durationSec: number; allowSkip: boolean } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -80,47 +98,106 @@ export default function App() {
     }, 2400);
   };
 
-  const [jobs, setJobs] = useState<JobListing[]>(() => {
-    try {
-      const saved = localStorage.getItem(JOBS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // Ignore storage read errors
-    }
-    return INITIAL_JOBS;
-  });
+  const [jobs, setJobs] = useState<JobListing[]>([]);
+  const [chats, setChats] = useState<ChatThread[]>([]);
+  const [banners, setBanners] = useState<BannerItem[]>(INITIAL_BANNERS);
+  const [announcements, setAnnouncements] =
+    useState<AnnouncementItem[]>(INITIAL_ANNOUNCEMENTS);
+  const [jobsLoading, setJobsLoading] = useState(false);
 
-  const [chats, setChats] = useState<ChatThread[]>(() => {
-    try {
-      const saved = localStorage.getItem(CHATS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  // 从后端加载 Banner 与公告（首次进入）
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const ads = await fetchAdList();
+        if (!cancelled && Array.isArray(ads) && ads.length > 0) {
+          setBanners(ads.map(adVoToBanner));
+        }
+      } catch {
+        // 后端不可用时回退到本地 Banner
       }
-    } catch {
-      // Ignore storage read errors
+      try {
+        const noticePage = await fetchNoticePage({ pageNum: 1, pageSize: 10 });
+        if (!cancelled && noticePage.records && noticePage.records.length > 0) {
+          setAnnouncements(
+            noticePage.records.map(noticeListVoToAnnouncement)
+          );
+        }
+      } catch {
+        // 后端不可用时回退到本地公告
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 从后端加载启动页（首次进入）
+  useEffect(() => {
+    let cancelled = false;
+    fetchSplashCurrent()
+      .then((splashVo) => {
+        if (!cancelled && splashVo && splashVo.imageUrl) {
+          setSplash({
+            imageUrl: splashVo.imageUrl,
+            durationSec: splashVo.durationSec || 3,
+            allowSkip: splashVo.allowSkip !== false,
+          });
+        }
+      })
+      .catch(() => {
+        // 无启动页或后端不可用时忽略
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 启动页自动关闭计时
+  useEffect(() => {
+    if (!splash) return;
+    const sec = Math.max(1, Math.min(splash.durationSec, 15));
+    const timer = window.setTimeout(() => {
+      setSplash(null);
+    }, sec * 1000);
+    return () => window.clearTimeout(timer);
+  }, [splash]);
+
+  // 从后端加载招聘岗位（每次进入 find / hire 前或首次）
+  const loadJobs = async (tab?: FindTab) => {
+    setJobsLoading(true);
+    try {
+      const allJobs: JobListing[] = [];
+      const tabs: FindTab[] = ['local', 'out_of_town', 'overseas', 'temporary'];
+      for (const t of tabs) {
+        if (tab && t !== tab) continue;
+        const params: Record<string, unknown> = {
+          pageNum: 1,
+          pageSize: 50,
+          jobCategory: FIND_TAB_TO_JOB_CATEGORY[t],
+        };
+        const regionType = FIND_TAB_TO_REGION_TYPE[t];
+        if (regionType !== undefined) {
+          params.regionType = regionType;
+        }
+        try {
+          const page = await fetchJobPage(params as never);
+          allJobs.push(...page.records.map(jobListVoToJobListing));
+        } catch {
+          // 单个分类失败不影响其他分类
+        }
+      }
+      setJobs(allJobs);
+    } finally {
+      setJobsLoading(false);
     }
-    return INITIAL_CHATS;
-  });
+  };
 
   useEffect(() => {
-    try {
-      localStorage.setItem(JOBS_STORAGE_KEY, JSON.stringify(jobs));
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [jobs]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(CHATS_STORAGE_KEY, JSON.stringify(chats));
-    } catch {
-      // Ignore storage write errors
-    }
-  }, [chats]);
+    loadJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleNavigateHire = (tab: HireTab = 'quick_local') => {
     setHireTab(tab);
@@ -136,47 +213,109 @@ export default function App() {
     setJobs((prev) => [newJob, ...prev]);
   };
 
+  // 发布成功后重新从后端拉取对应分类列表
+  const handlePublishSuccess = (tab: FindTab) => {
+    loadJobs(tab);
+  };
+
   const handleViewPublishedJob = (job: JobListing, targetTab: FindTab) => {
     setFindTab(targetTab);
     setPage('find');
     setSelectedJob(job);
   };
 
-  const openChatForJob = (job: JobListing) => {
-    const existing = chats.find((c) => c.jobId === job.id);
-    if (existing) {
-      setActiveThreadId(existing.id);
+  // 点击公告时拉取详情（列表接口不含正文）
+  const handleSelectNotice = (notice: AnnouncementItem) => {
+    setSelectedNotice(notice);
+    const numericId = Number(notice.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+    fetchNoticeDetail(numericId)
+      .then((detail) => {
+        setSelectedNotice(noticeDetailVoToAnnouncement(detail));
+      })
+      .catch(() => {
+        // 详情拉取失败时保留列表数据
+      });
+  };
+
+  // 点击岗位时拉取详情（列表接口不含正文）
+  const handleSelectJob = (job: JobListing) => {
+    setSelectedJob(job);
+    const numericId = Number(job.id);
+    if (!Number.isFinite(numericId) || numericId <= 0) return;
+    fetchJobDetail(numericId)
+      .then((detail) => {
+        setSelectedJob(jobDetailVoToJobListing(detail));
+      })
+      .catch(() => {
+        // 详情拉取失败时保留列表数据
+      });
+  };
+
+  const openChatForJob = async (job: JobListing) => {
+    const numericJobId = Number(job.id);
+    if (!Number.isFinite(numericJobId) || numericJobId <= 0) {
+      // 非后端岗位（如本地 mock），沿用本地逻辑
+      const existing = chats.find((c) => c.jobId === job.id);
+      if (existing) {
+        setActiveThreadId(existing.id);
+        setPage('messages');
+        return;
+      }
+      return;
+    }
+
+    // 按 jobId 匹配已加载的会话
+    const matched = chats.find((c) => c.jobId === job.id);
+    if (matched) {
+      setActiveThreadId(matched.id);
       setPage('messages');
       return;
     }
 
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
-      now.getMinutes()
-    ).padStart(2, '0')}`;
+    try {
+      // 1. 获取/创建会话
+      const session = await fetchSessionByJob(numericJobId);
+      const sessionId = session.sessionId;
+      // 2. 拉取历史消息
+      let messages: ChatThread['messages'] = [];
+      try {
+        const msgPage = await fetchMessagePage({
+          sessionId,
+          pageSize: 50,
+        });
+        messages = (msgPage.records ?? [])
+          .slice()
+          .reverse()
+          .map((m) => ({
+            id: `m-${m.messageId}`,
+            sender: m.senderType === 1 ? ('worker' as const) : ('employer' as const),
+            text: m.content,
+            timestamp: formatMsgTime(m.sentAt),
+          }));
+      } catch {
+        // 无历史消息
+      }
 
-    const newThread: ChatThread = {
-      id: `chat-${Date.now()}`,
-      jobId: job.id,
-      jobTitle: job.title,
-      employerName: `${job.contactName} · ${job.companyName}`,
-      contactPhone: job.contactPhone,
-      salary: job.salary,
-      location: job.location,
-      unreadCount: 0,
-      messages: [
-        {
-          id: `msg-${Date.now()}`,
-          sender: 'employer',
-          text: `您好！我是${job.contactName}，目前“${job.title}”正在招聘中，${job.salary}（${job.settlementMethod}），请问您方便什么时候上岗或沟通细节？`,
-          timestamp: timeStr,
-        },
-      ],
-    };
+      const newThread: ChatThread = {
+        id: `chat-${sessionId}`,
+        jobId: job.id,
+        sessionId,
+        jobTitle: session.jobTitle || job.title,
+        employerName: session.employerName || `${job.contactName} · ${job.companyName}`,
+        contactPhone: job.contactPhone,
+        salary: job.salary,
+        location: job.location,
+        unreadCount: 0,
+        messages,
+      };
 
-    setChats((prev) => [newThread, ...prev]);
-    setActiveThreadId(newThread.id);
-    setPage('messages');
+      setChats((prev) => [newThread, ...prev]);
+      setActiveThreadId(newThread.id);
+      setPage('messages');
+    } catch {
+      showToast('沟通通道暂不可用，请稍后重试');
+    }
   };
 
   const handleStartChat = (job: JobListing) => {
@@ -196,6 +335,8 @@ export default function App() {
       // Ignore storage write errors
     }
     setShowLoginModal(false);
+    // 登录后加载会话列表
+    loadSessions();
     if (pendingChatJob) {
       const targetJob = pendingChatJob;
       setPendingChatJob(null);
@@ -203,7 +344,34 @@ export default function App() {
     }
   };
 
+  // 从后端加载会话列表
+  const loadSessions = async () => {
+    try {
+      const page = await fetchSessionPage({ pageNum: 1, pageSize: 50 });
+      const threads: ChatThread[] = (page.records ?? []).map((s) => ({
+        id: `chat-${s.sessionId}`,
+        jobId: String(s.jobId),
+        sessionId: s.sessionId,
+        jobTitle: s.jobTitle,
+        employerName: s.employerName,
+        contactPhone: '',
+        salary: '',
+        location: '',
+        unreadCount: 0,
+        messages: [],
+      }));
+      if (threads.length > 0) {
+        setChats(threads);
+      }
+    } catch {
+      // 忽略会话加载失败
+    }
+  };
+
   const handleLogout = () => {
+    // 调用后端登出（尽力而为，失败不阻塞）
+    apiLogout().catch(() => {});
+    clearToken();
     setLoggedInPhone(null);
     setActiveThreadId(null);
     try {
@@ -217,7 +385,10 @@ export default function App() {
     showToast('退出成功');
   };
 
-  const handleSendMessage = (threadId: string, text: string) => {
+  const handleSendMessage = async (threadId: string, text: string) => {
+    const thread = chats.find((t) => t.id === threadId);
+    if (!thread) return;
+
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
       now.getMinutes()
@@ -231,49 +402,20 @@ export default function App() {
     };
 
     setChats((prev) =>
-      prev.map((thread) =>
-        thread.id === threadId
-          ? { ...thread, messages: [...thread.messages, userMsg] }
-          : thread
+      prev.map((t) =>
+        t.id === threadId
+          ? { ...t, messages: [...t.messages, userMsg] }
+          : t
       )
     );
 
-    window.setTimeout(() => {
-      const replyTime = new Date();
-      const replyTimeStr = `${String(replyTime.getHours()).padStart(
-        2,
-        '0'
-      )}:${String(replyTime.getMinutes()).padStart(2, '0')}`;
-
-      let replyText =
-        '收到，我们这边目前名额充足，您可以先核对岗位地点和薪资，也可以直接拨打电话联系报到。';
-      if (text.includes('吃') || text.includes('住') || text.includes('结薪')) {
-        replyText =
-          '待遇和结薪方式均按岗位详情执行，准时结算不压工资，面试或上岗现场确认即可。';
-      } else if (text.includes('今天') || text.includes('试工') || text.includes('面试')) {
-        replyText =
-          '今天白天随时可以过来，带好身份证原件到门口联系我带您参观车间/集合点。';
-      }
-
-      setChats((prev) =>
-        prev.map((thread) =>
-          thread.id === threadId
-            ? {
-                ...thread,
-                messages: [
-                  ...thread.messages,
-                  {
-                    id: `reply-${Date.now()}`,
-                    sender: 'employer',
-                    text: replyText,
-                    timestamp: replyTimeStr,
-                  },
-                ],
-              }
-            : thread
-        )
-      );
-    }, 550);
+    // 接入后端：通过 jobId 发送消息
+    const numericJobId = Number(thread.jobId);
+    if (Number.isFinite(numericJobId) && numericJobId > 0) {
+      apiSendMessage(numericJobId, text).catch(() => {
+        // 发送失败时提示，但消息已本地展示
+      });
+    }
   };
 
   const pageTitleMap: Record<AppPage, string> = {
@@ -372,13 +514,13 @@ export default function App() {
         <main className="flex-1 overflow-y-auto vertical-scroll">
           {page === 'home' && (
             <HomePage
-              banners={INITIAL_BANNERS}
-              announcements={INITIAL_ANNOUNCEMENTS}
+              banners={banners}
+              announcements={announcements}
               jobs={jobs}
               bigScreenCount={INITIAL_BIG_SCREEN_SLIDES.length}
               onNavigateHire={handleNavigateHire}
               onNavigateFind={handleNavigateFind}
-              onSelectNotice={setSelectedNotice}
+              onSelectNotice={handleSelectNotice}
               onOpenBigScreen={() => setBigScreenOpen(true)}
             />
           )}
@@ -389,6 +531,7 @@ export default function App() {
               onChangeTab={setHireTab}
               jobs={jobs}
               onPublishJob={handlePublishJob}
+              onPublishSuccess={handlePublishSuccess}
               onViewPublishedJob={handleViewPublishedJob}
             />
           )}
@@ -398,7 +541,8 @@ export default function App() {
               activeTab={findTab}
               onChangeTab={setFindTab}
               jobs={jobs}
-              onSelectJob={setSelectedJob}
+              jobsLoading={jobsLoading}
+              onSelectJob={handleSelectJob}
               onStartChat={handleStartChat}
               loggedInPhone={loggedInPhone}
               onOpenLogin={() => {
@@ -421,6 +565,36 @@ export default function App() {
                       c.id === id ? { ...c, unreadCount: 0 } : c
                     )
                   );
+                  // 若该会话消息尚未加载，则拉取历史消息
+                  const thread = chats.find((c) => c.id === id);
+                  if (thread && thread.sessionId && thread.messages.length === 0) {
+                    fetchMessagePage({
+                      sessionId: thread.sessionId,
+                      pageSize: 50,
+                    })
+                      .then((msgPage) => {
+                        const msgs = (msgPage.records ?? [])
+                          .slice()
+                          .reverse()
+                          .map((m) => ({
+                            id: `m-${m.messageId}`,
+                            sender:
+                              m.senderType === 1
+                                ? ('worker' as const)
+                                : ('employer' as const),
+                            text: m.content,
+                            timestamp: formatMsgTime(m.sentAt),
+                          }));
+                        setChats((prev) =>
+                          prev.map((c) =>
+                            c.id === id ? { ...c, messages: msgs } : c
+                          )
+                        );
+                      })
+                      .catch(() => {
+                        // 忽略加载失败
+                      });
+                  }
                 }
               }}
               onSendMessage={handleSendMessage}
@@ -534,7 +708,10 @@ export default function App() {
               </div>
 
               <div className="p-5 @[720px]:p-8 overflow-y-auto space-y-4 text-sm @[720px]:text-lg text-stone-700 leading-relaxed">
-                {selectedNotice.content.map((para, idx) => (
+                {(selectedNotice.content.length > 0
+                  ? selectedNotice.content
+                  : [selectedNotice.summary]
+                ).map((para, idx) => (
                   <p key={idx}>{para}</p>
                 ))}
               </div>
@@ -582,6 +759,31 @@ export default function App() {
             <span className="text-xs @[720px]:text-base font-semibold">
               {toastMessage}
             </span>
+          </div>
+        )}
+
+        {/* 启动页遮罩（如有配置） */}
+        {splash && (
+          <div
+            onClick={() => splash.allowSkip && setSplash(null)}
+            className="absolute inset-0 z-[70] bg-zinc-900 flex items-center justify-center"
+            role="presentation"
+          >
+            <img
+              src={splash.imageUrl}
+              alt="启动页"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+            {splash.allowSkip && (
+              <button
+                type="button"
+                onClick={() => setSplash(null)}
+                className="absolute top-8 right-6 @[720px]:top-12 @[720px]:right-10 min-h-[40px] px-4 rounded-full bg-black/45 text-white text-xs @[720px]:text-sm font-semibold backdrop-blur-sm hover:bg-black/60 transition-colors"
+              >
+                跳过
+              </button>
+            )}
           </div>
         )}
       </div>

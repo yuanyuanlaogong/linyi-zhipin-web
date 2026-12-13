@@ -80,6 +80,8 @@ export interface ChatMessage {
 export interface ChatThread {
   id: string;
   jobId: string;
+  /** 后端会话 ID（数字），接入后端后使用 */
+  sessionId?: number;
   jobTitle: string;
   employerName: string;
   contactPhone: string;
