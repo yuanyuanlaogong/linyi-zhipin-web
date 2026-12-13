@@ -25,3 +25,12 @@
 - 临沂编码：省 370000、市 371300；区县见 `mappings.ts` 的 `LINYI_DISTRICT_CODES`（注意高新区/经开区/临港区无独立编码）。
 - 文件上传：`file/presign` 的 `fileToken` 是 32 位 hex（UUID 去连字符），前端 `generateFileToken()` 生成；链路 presign→PUT 上传→complete，封装在 `file.ts` 的 `uploadFile()`。
 - 登录验证码是真实短信，测试环境无固定码。
+
+## 管理后台（RuoYi-Vue3 模板，2026-12-13 接入）
+
+- 当前工作区分支 `linyi-zhaopin-template` 是 RuoYi-Vue3 + Element Plus 后台模板（npm/Vite），与历史 React C 端代码不同；C 端历史记录在上方章节。
+- 管理后台接口前缀：`VITE_APP_BASE_API = https://temp.diaodianbao.shop/zd/api`，dev/staging/prod 三个 env 均直连该地址；后端 CORS 已放行 localhost，响应沿用若依 `{code,msg,data}`、code=200 成功。
+- 业务 API 在 `src/api/recruit/`（job、appUser、banner、notice、splash、chat、file、dashboard）；业务页面在 `src/views/recruit/`，路由前缀 `/recruit/`，首页 `/index` 调 `/recruit/dashboard/overview`。
+- 招聘文件必须先上传拿 `data.fileId` 再绑定：`/recruit/file/upload?uploadScene=`（1招聘图片、2招聘视频、3广告图片、4启动页图片）。
+- 管理端登录仍是若依账号密码 + 图形验证码链路 `/captchaImage` → `/login` → `/getInfo` → `/getRouters`；真实数据级联调需管理员账号。
+- Apifox 分享文档可用 `{详情页 URL}.data` 拿结构化数据；文档对响应 VO 字段描述不完整，页面按 C 端 VO 字段与返回对象动态渲染。
