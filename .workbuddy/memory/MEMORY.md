@@ -1,8 +1,12 @@
 # 项目长期记忆：临沂直聘 / 招工找活通
 
-## 仓库
+## 仓库与分支（重要）
 
-- GitHub 私有仓库：`git@github.com:yuanyuanlaogong/linyi-zhipin-web.git`（`origin`，分支 `main`）。本地提交直接 push 到该仓库。
+- GitHub 私有仓库：`git@github.com:yuanyuanlaogong/linyi-zhipin-web.git`（`origin`）。本地提交直接 push 到该仓库。
+- **分支分工**：
+  - `main` = **C 端**（React + Vite + Tailwind 的招工找活 App 前端，历史代码）。
+  - `linyi-admin` = **管理后台**（RuoYi-Vue3 + Element Plus 的运营后台，当前工作区所在分支；2026-12-13 由 `linyi-zhaopin-template` 重命名而来，避免 "template" 造成"只是模板"的误解）。
+- 两套代码完全不同，注意别把后台改动提到 main、也别把 C 端改动提到后台分支；提交前先 `git branch --show-current` 确认。
 
 ## 构建与部署约定
 
