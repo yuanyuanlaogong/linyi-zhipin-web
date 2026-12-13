@@ -16,7 +16,17 @@
 - 服务器：`ubuntu@101.42.65.197`（SSH 免密）。静态站点容器 `linyi-zhipin-web` 挂载 `/home/ubuntu/linyi-zhipin/dist` 与 `/home/ubuntu/linyi-zhipin/nginx.conf`，加入 docker 网络 `recharge-center_recharge_internal`。
 - 主站 nginx 配置由宿主机 `/home/ubuntu/recharge-center/apps/web/nginx.conf` 挂载到 `recharge-center-web-1`；`/job/` 走反向代理。改配置前先备份，`docker exec recharge-center-web-1 nginx -t` 通过后再 reload。
 - 部署产物更新流程：本地 `VITE_BASE_PATH=/job/ pnpm build` → tar dist（macOS 用 `COPYFILE_DISABLE=1` 避免 `._*` 文件）→ scp 到服务器 → 解压覆盖 `/home/ubuntu/linyi-zhipin/dist`。
-- **⚠️ 部署大坑**：`linyi-zhipin-web` 容器 bind mount 的是 `dist` 目录 inode。更新时**禁止 `rm -rf dist && mkdir dist`**（会新建 inode 导致容器看不到新文件、返回 403）。必须用 `rm -rf dist/* dist/.[!.]*` 清空内容再解压，保持目录 inode 不变。若已踩坑，`docker restart linyi-zhipin-web` 可恢复。
+- **⚠️ 部署大坑（旧服务器 101.42.65.197）**：`linyi-zhipin-web` 容器 bind mount 的是 `dist` 目录 inode。更新时**禁止 `rm -rf dist && mkdir dist`**（会新建 inode 导致容器看不到新文件、返回 403）。必须用 `rm -rf dist/* dist/.[!.]*` 清空内容再解压，保持目录 inode 不变。若已踩坑，`docker restart linyi-zhipin-web` 可恢复。
+
+## 新服务器部署（2026-12-13，当前主力）
+
+- 服务器 `119.45.33.190`（root，密码登录；CentOS 8，无 docker/node，nginx 直接托管静态文件）。域名 `temp.diaodianbao.shop` 指向该机，SSL 证书在 `/opt/nginx/cert/temp.diaodianbao.shop/`。
+- 后端 java 服务（11618）在同机，`/zd/api/` 反代已在 `/opt/nginx/conf/temp.diaodianbao.shop.conf` 配好；`location /` 默认返回 403。
+- **两套前端同域部署**：C 端 `https://temp.diaodianbao.shop/job/`（目录 `/opt/www/job`），后台 `https://temp.diaodianbao.shop/admin/`（目录 `/opt/www/admin`）。
+- nginx 在 `location /` 前加了 `/job/`、`/admin/` 两段：`root /opt/www; try_files $uri $uri/ /xx/index.html;`（用 root 不用 alias，避免 alias+try_files 陷阱），另有 `= /job`/`= /admin` 的 301；后台段开了 `gzip_static on`。改配置前先备份 `*.bak.*`，`nginx -t` 通过后 `nginx -s reload`。
+- 构建：后台 `VITE_BASE_PATH=/admin/ npm run build:prod`；C 端在 main 分支 `VITE_BASE_PATH=/job/ npm run build`。C 端 API 默认即 `https://temp.diaodianbao.shop/zd/api`，无需改。
+- C 端构建坑：pnpm install 在此机报 `ERR_PNPM_EIO`（added 180/181 卡住），改用 `npm install --legacy-peer-deps` 成功。SSH/SCP 用 expect 自动输密码（本机无 sshpass）；macOS tar 打包加 `COPYFILE_DISABLE=1` 避免 `._*` 垃圾文件。
+- 后台 `.env.production` 的 `VITE_APP_TITLE` 已改为「临沂直聘管理后台」。
 
 ## 后端接口联调（2026-12 完成）
 
