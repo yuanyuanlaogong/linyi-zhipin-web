@@ -35,16 +35,24 @@
             </div>
           </template>
           <div ref="messageBox" class="message-box" v-loading="messageLoading">
-            <div v-for="m in messages" :key="m.messageId" class="message-item" :class="{ 'message-mine': m.senderType === 2 }">
-              <div class="message-meta">{{ m.senderName || (m.senderType === 2 ? '客服' : '用户') }} · {{ m.sentAt || m.createTime || '' }}</div>
+            <div v-for="m in messages" :key="m._uid" class="message-item" :class="{ 'message-mine': m.senderType === 2 }">
+              <div class="message-meta">{{ m.senderName || (m.senderType === 2 ? '客服' : '用户') }} · {{ formatTime(m.sentAt || m.createTime) }}</div>
               <div class="message-content">{{ m.content }}</div>
+              <div v-if="m.status === 'sending'" class="message-status">发送中…</div>
+              <div v-else-if="m.status === 'failed'" class="message-status message-failed">
+                发送失败
+                <el-button link type="primary" size="small" @click="retryMessage(m)">重试</el-button>
+              </div>
             </div>
             <el-empty v-if="!messages.length && currentSession" description="暂无消息" :image-size="60" />
             <el-empty v-if="!currentSession" description="请选择一个会话查看消息" :image-size="80" />
           </div>
           <div class="message-send">
             <el-input v-model="sendContent" type="textarea" :rows="3" placeholder="输入客服消息，Ctrl+Enter 发送" :disabled="!currentSession" @keydown.ctrl.enter.prevent="sendMessage" />
-            <el-button type="primary" style="margin-top:8px" :loading="sending" :disabled="!currentSession || !sendContent" @click="sendMessage">发送</el-button>
+            <div class="send-footer">
+              <span class="send-hint">Ctrl + Enter 快捷发送</span>
+              <el-button type="primary" :loading="sending" :disabled="!currentSession || !sendContent.trim()" @click="sendMessage">发送</el-button>
+            </div>
           </div>
         </el-card>
       </el-col>
@@ -73,15 +81,32 @@ const lastMessageId = ref(0)
 const messageBox = ref(null)
 let pollTimer = null
 
+// 后端返回顺序不稳定，统一按 messageId 升序：旧消息在上、最新消息在下
+function normalizeMessages(list) {
+  return (Array.isArray(list) ? list : [])
+    .slice()
+    .sort((a, b) => Number(a.messageId) - Number(b.messageId))
+    .map(m => ({ ...m, _uid: `srv-${m.messageId}` }))
+}
+
+function formatTime(value) {
+  if (!value) return ''
+  const d = new Date(value)
+  if (Number.isNaN(d.getTime())) return String(value)
+  return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
 function getSessions() {
   sessionLoading.value = true
   // 后端仅支持 jobCategory 过滤，关键词在前端过滤
   const params = { pageNum: 1, pageSize: 100 }
   if (queryParams.value.jobCategory !== undefined && queryParams.value.jobCategory !== '') params.jobCategory = queryParams.value.jobCategory
   listChatSession(params).then(res => {
-    let rows = res.rows || []
+    let rows = [...(res.rows || [])]
     const kw = (queryParams.value.keyword || '').trim()
     if (kw) rows = rows.filter(r => [r.jobTitle, r.employerName, r.latestMessageContent].some(v => String(v ?? '').includes(kw)))
+    // 有新消息的会话置顶，对齐主流客服工作台
+    rows.sort((a, b) => new Date(b.latestMessageAt || 0) - new Date(a.latestMessageAt || 0))
     sessionTotal.value = rows.length
     const start = (queryParams.value.pageNum - 1) * queryParams.value.pageSize
     sessions.value = rows.slice(start, start + queryParams.value.pageSize)
@@ -105,21 +130,25 @@ function loadMessages() {
   messageLoading.value = true
   listChatMessage({ sessionId: currentSession.value.sessionId, pageSize: 100 }).then(res => {
     const data = res.data || {}
-    const list = data.records || data.rows || []
-    messages.value = Array.isArray(list) ? list.slice().reverse() : []
-    lastMessageId.value = data.lastMessageId || (messages.value.at(-1)?.messageId || 0)
+    const list = normalizeMessages(data.records || data.rows || [])
+    messages.value = list
+    lastMessageId.value = data.lastMessageId || list.at(-1)?.messageId || 0
     messageLoading.value = false
     scrollToBottom()
   }).catch(() => { messageLoading.value = false })
 }
 function pollMessages() {
-  if (!currentSession.value) return
+  // 加载中或没有当前会话时跳过，避免与全量加载竞态
+  if (!currentSession.value || messageLoading.value) return
   pollChatMessage(currentSession.value.sessionId, lastMessageId.value).then(res => {
     const data = res.data || {}
-    const list = data.records || []
-    if (list.length) {
-      messages.value = messages.value.concat(list)
-      lastMessageId.value = data.lastMessageId || list.at(-1).messageId
+    const list = normalizeMessages(data.records || [])
+    if (!list.length) return
+    const existing = new Set(messages.value.map(m => m.messageId).filter(Boolean))
+    const added = list.filter(m => !existing.has(m.messageId))
+    if (added.length) {
+      messages.value = [...messages.value, ...added]
+      lastMessageId.value = data.lastMessageId || Math.max(lastMessageId.value, ...list.map(m => Number(m.messageId)))
       scrollToBottom()
     }
   }).catch(() => {})
@@ -128,15 +157,49 @@ function scrollToBottom() {
   nextTick(() => { if (messageBox.value) messageBox.value.scrollTop = messageBox.value.scrollHeight })
 }
 function sendMessage() {
-  if (!currentSession.value || !sendContent.value || sending.value) return
+  const content = sendContent.value.trim()
+  if (!currentSession.value || !content || sending.value) return
+
+  // 乐观上屏：先显示自己的消息，避免等待接口时界面无反馈
+  const tempUid = `local-${Date.now()}`
+  messages.value = [...messages.value, {
+    _uid: tempUid,
+    senderType: 2,
+    senderName: '客服',
+    content,
+    sentAt: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    status: 'sending'
+  }]
+  sendContent.value = ''
   sending.value = true
-  sendChatMessage(currentSession.value.sessionId, sendContent.value).then(() => {
-    sendContent.value = ''
+  scrollToBottom()
+
+  sendChatMessage(currentSession.value.sessionId, content).then(res => {
+    const data = res.data || res || {}
+    const messageId = data.messageId
+    messages.value = messages.value.map(m => m._uid === tempUid ? {
+      ...m,
+      ...(messageId ? { messageId, _uid: `srv-${messageId}` } : {}),
+      status: 'sent'
+    } : m)
+    if (messageId) lastMessageId.value = Math.max(lastMessageId.value, Number(messageId))
     sending.value = false
-    loadMessages()
+    // 只刷新会话列表的最新消息摘要，不重载消息框，避免闪烁
     getSessions()
-  }).catch(() => { sending.value = false })
+  }).catch(() => {
+    messages.value = messages.value.map(m => m._uid === tempUid ? { ...m, status: 'failed' } : m)
+    sending.value = false
+    proxy.$modal.msgError('发送失败，请重试')
+  })
 }
+function retryMessage(msg) {
+  messages.value = messages.value.filter(m => m._uid !== msg._uid)
+  sendContent.value = msg.content
+  nextTick(() => sendMessage())
+}
+
+// 消息数量变化时自动滚动，覆盖对方消息到达与本地发送两种场景
+watch(() => messages.value.length, () => scrollToBottom())
 
 onMounted(() => { getSessions(); pollTimer = setInterval(pollMessages, 5000) })
 onUnmounted(() => { if (pollTimer) clearInterval(pollTimer) })
@@ -149,5 +212,9 @@ onUnmounted(() => { if (pollTimer) clearInterval(pollTimer) })
 .message-meta { font-size: 12px; color: #909399; margin-bottom: 4px; }
 .message-content { max-width: 85%; padding: 8px 12px; background: #fff; border-radius: 6px; line-height: 1.5; word-break: break-all; }
 .message-mine .message-content { background: var(--el-color-primary-light-9); }
+.message-status { font-size: 12px; color: #909399; margin-top: 4px; }
+.message-failed { color: #f56c6c; }
 .message-send { margin-top: 12px; }
+.send-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.send-hint { font-size: 12px; color: #a8abb2; }
 </style>
