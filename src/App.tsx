@@ -416,8 +416,10 @@ export default function App() {
         salary: '',
         location: '',
         // 首屏先用 1 占位，全局轮询随后按已读游标修正为准确条数
+        // latestSenderType 缺失时不做过滤，交给消息详情按 senderType 精确判断
         unreadCount:
-          s.latestSenderType === 2 &&
+          (Number.isNaN(Number(s.latestSenderType)) ||
+            Number(s.latestSenderType) === 2) &&
           Number(s.latestMessageId) > (readMap[String(s.sessionId)] ?? 0)
             ? 1
             : 0,
@@ -549,7 +551,11 @@ export default function App() {
             continue;
           }
           // 只统计对方（管理员）发来的消息；latestSenderType 1=用户自己
-          if (s.latestSenderType !== 2 || latest <= cursor) {
+          // 会话 VO 若不返回该字段，则不过滤，交给消息详情按 senderType 精确判断
+          const senderType = Number(s.latestSenderType);
+          const fromOther =
+            Number.isNaN(senderType) || senderType === 2;
+          if (!fromOther || latest <= cursor) {
             unreadByKey[key] = 0;
             continue;
           }
