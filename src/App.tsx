@@ -21,7 +21,12 @@ import { HomePage } from './components/HomePage';
 import { JobDetailSheet } from './components/JobDetailSheet';
 import { MessagesPage } from './components/MessagesPage';
 import { PhoneLoginModal } from './components/PhoneLoginModal';
-import { clearToken, getToken } from './api/http';
+import {
+  AUTH_EXPIRED_EVENT,
+  ApiError,
+  clearToken,
+  getToken,
+} from './api/http';
 import { logout as apiLogout } from './api/auth';
 import { fetchSessionByJob, fetchSessionPage, fetchMessagePage, sendMessage as apiSendMessage } from './api/chat';
 import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent } from './api/content';
@@ -61,17 +66,10 @@ export default function App() {
   const [selectedJob, setSelectedJob] = useState<JobListing | null>(null);
   const [selectedNotice, setSelectedNotice] = useState<AnnouncementItem | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
-  const [loggedInPhone, setLoggedInPhone] = useState<string | null>(() => {
-    try {
-      // 仅当存在 token 时才认为已登录
-      if (getToken()) {
-        return localStorage.getItem(USER_PHONE_STORAGE_KEY);
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  });
+  // 登录态由启动探活决定，不直接信任 localStorage，避免 token 已失效却显示已登录
+  const [loggedInPhone, setLoggedInPhone] = useState<string | null>(null);
+  // 有本地 token 时先校验再放行操作，避免校验期间误判为未登录
+  const [authChecking, setAuthChecking] = useState(() => !!getToken());
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [pendingChatJob, setPendingChatJob] = useState<JobListing | null>(null);
   const [bigScreenOpen, setBigScreenOpen] = useState(false);
@@ -276,33 +274,41 @@ export default function App() {
     try {
       // 1. 获取/创建会话
       const session = await fetchSessionByJob(numericJobId);
-      const sessionId = session.sessionId;
-      // 2. 拉取历史消息
+      // 后端该接口是「按岗位查询会话」，新岗位可能返回 data:null。
+      // 此时先建本地会话，首次发消息时由 /message/send 真正创建并回传 sessionId。
+      const sessionId =
+        session && Number.isFinite(Number(session.sessionId))
+          ? Number(session.sessionId)
+          : 0;
+
+      // 2. 拉取历史消息（本地新会话无需拉取）
       let messages: ChatThread['messages'] = [];
-      try {
-        const msgPage = await fetchMessagePage({
-          sessionId,
-          pageSize: 50,
-        });
-        messages = (msgPage.records ?? [])
-          .slice()
-          .reverse()
-          .map((m) => ({
-            id: `m-${m.messageId}`,
-            sender: m.senderType === 1 ? ('worker' as const) : ('employer' as const),
-            text: m.content,
-            timestamp: formatMsgTime(m.sentAt),
-          }));
-      } catch {
-        // 无历史消息
+      if (sessionId > 0) {
+        try {
+          const msgPage = await fetchMessagePage({
+            sessionId,
+            pageSize: 50,
+          });
+          messages = (msgPage.records ?? [])
+            .slice()
+            .reverse()
+            .map((m) => ({
+              id: `m-${m.messageId}`,
+              sender: m.senderType === 1 ? ('worker' as const) : ('employer' as const),
+              text: m.content,
+              timestamp: formatMsgTime(m.sentAt),
+            }));
+        } catch {
+          // 无历史消息
+        }
       }
 
       const newThread: ChatThread = {
-        id: `chat-${sessionId}`,
+        id: `chat-${sessionId > 0 ? sessionId : `local-${numericJobId}`}`,
         jobId: job.id,
         sessionId,
-        jobTitle: session.jobTitle || job.title,
-        employerName: session.employerName || `${job.contactName} · ${job.companyName}`,
+        jobTitle: session?.jobTitle || job.title,
+        employerName: session?.employerName || `${job.contactName} · ${job.companyName}`,
         contactPhone: job.contactPhone,
         salary: job.salary,
         location: job.location,
@@ -313,12 +319,28 @@ export default function App() {
       setChats((prev) => [newThread, ...prev]);
       setActiveThreadId(newThread.id);
       setPage('messages');
-    } catch {
-      showToast('沟通通道暂不可用，请稍后重试');
+    } catch (err) {
+      console.error('[chat] 打开沟通会话失败:', err);
+      if (err instanceof ApiError && err.code === 401) {
+        // 401 已由 http 层清 token 并广播，这里只负责引导重新登录
+        setPendingChatJob(job);
+        setShowLoginModal(true);
+        showToast('登录状态已失效，请重新验证手机号');
+        return;
+      }
+      showToast(
+        err instanceof Error && err.message
+          ? err.message
+          : '沟通通道暂不可用，请稍后重试'
+      );
     }
   };
 
   const handleStartChat = (job: JobListing) => {
+    if (authChecking) {
+      showToast('正在验证登录状态，请稍后再试');
+      return;
+    }
     if (!loggedInPhone) {
       setPendingChatJob(job);
       setShowLoginModal(true);
@@ -328,6 +350,7 @@ export default function App() {
   };
 
   const handleLoginSuccess = (phone: string) => {
+    setAuthChecking(false);
     setLoggedInPhone(phone);
     try {
       localStorage.setItem(USER_PHONE_STORAGE_KEY, phone);
@@ -367,6 +390,44 @@ export default function App() {
       // 忽略会话加载失败
     }
   };
+
+  // 启动校验：有本地 token 时先探活，失效则由请求层清 token 并广播
+  useEffect(() => {
+    if (!getToken()) {
+      setAuthChecking(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        await fetchSessionPage({ pageNum: 1, pageSize: 1 });
+        if (cancelled) return;
+        const cachedPhone = localStorage.getItem(USER_PHONE_STORAGE_KEY);
+        if (cachedPhone) setLoggedInPhone(cachedPhone);
+        await loadSessions();
+      } catch {
+        // 401 已由 http 层清理并广播；其他网络错误保留本地登录态
+        if (!cancelled) setLoggedInPhone(null);
+      } finally {
+        if (!cancelled) setAuthChecking(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 任意请求 401 时统一重置登录态
+  useEffect(() => {
+    const handleExpired = () => {
+      setLoggedInPhone(null);
+      setPendingChatJob(null);
+      setAuthChecking(false);
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+  }, []);
 
   const handleLogout = () => {
     // 调用后端登出（尽力而为，失败不阻塞）
@@ -412,9 +473,25 @@ export default function App() {
     // 接入后端：通过 jobId 发送消息
     const numericJobId = Number(thread.jobId);
     if (Number.isFinite(numericJobId) && numericJobId > 0) {
-      apiSendMessage(numericJobId, text).catch(() => {
-        // 发送失败时提示，但消息已本地展示
-      });
+      apiSendMessage(numericJobId, text)
+        .then((result) => {
+          // 首次发消息时后端可能才真正创建会话，回填 sessionId
+          if (result?.sessionId && result.sessionId !== thread.sessionId) {
+            setChats((prev) =>
+              prev.map((t) =>
+                t.id === threadId ? { ...t, sessionId: result.sessionId } : t
+              )
+            );
+          }
+        })
+        .catch((err) => {
+          console.error('[chat] 发送消息失败:', err);
+          showToast(
+            err instanceof Error && err.message
+              ? err.message
+              : '消息发送失败，请稍后重试'
+          );
+        });
     }
   };
 

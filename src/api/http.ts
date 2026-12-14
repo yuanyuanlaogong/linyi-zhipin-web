@@ -35,6 +35,17 @@ export function clearToken(): void {
   }
 }
 
+/** token 失效事件：由请求层广播，UI 层统一重置登录态 */
+export const AUTH_EXPIRED_EVENT = 'linyi:auth-expired';
+
+/** 清除本地凭据并通知 UI；所有 401 的唯一处理入口 */
+export function notifyAuthExpired(): void {
+  clearToken();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT));
+  }
+}
+
 /** 后端统一响应结构 */
 export interface ApiResult<T = unknown> {
   code: number;
@@ -100,7 +111,13 @@ export async function request<T = unknown>(
   try {
     json = (await res.json()) as ApiResult<T>;
   } catch {
+    if (res.status === 401) notifyAuthExpired();
     throw new ApiError(res.status, `请求失败（HTTP ${res.status}）`);
+  }
+
+  // 网关层 401 与业务层 code=401 都视为登录失效，统一清 token + 广播
+  if (res.status === 401 || json.code === 401) {
+    notifyAuthExpired();
   }
 
   if (json.code !== 200) {
