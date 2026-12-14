@@ -139,8 +139,10 @@
 import { listJob, getJob, addJob, updateJob, auditJob, offlineJob, delJob } from '@/api/recruit/job'
 import { uploadRecruitFile } from '@/api/recruit/file'
 import { getToken } from '@/utils/auth'
+import { useRoute } from 'vue-router'
 
 const { proxy } = getCurrentInstance()
+const route = useRoute()
 const jobList = ref([])
 const loading = ref(true)
 const showSearch = ref(true)
@@ -153,7 +155,11 @@ const open = ref(false)
 const auditOpen = ref(false)
 const dateRange = ref([])
 const scopeRow = ref(null)
-const queryParams = ref({ pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: undefined, status: undefined })
+// 通过路由 query 预筛：招聘信息列表/国外劳务/临时工/审核列表 4 个入口复用本页面
+// 后端菜单 query 传 jobCategory(1国内/2出国/3零工) 或 status(0待审核) 实现进入即筛选
+const routeCategory = route.query.jobCategory !== undefined ? Number(route.query.jobCategory) : undefined
+const routeStatus = route.query.status !== undefined ? Number(route.query.status) : undefined
+const queryParams = ref({ pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory, status: routeStatus })
 const form = ref({})
 const auditForm = ref({ jobId: undefined, decision: 'APPROVE', rejectReason: '' })
 const rules = {

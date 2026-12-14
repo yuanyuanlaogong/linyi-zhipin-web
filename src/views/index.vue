@@ -94,7 +94,7 @@
           <div class="panel notice-panel">
             <div class="panel-head">
               <span class="panel-title">最新公告</span>
-              <el-button link type="primary" @click="$router.push('/recruit/notice')">查看全部</el-button>
+              <el-button link type="primary" @click="$router.push('/notice/list')">查看全部</el-button>
             </div>
             <div class="notice-body">
               <el-empty v-if="!latestNotices.length" description="暂无公告" :image-size="50" />
@@ -190,11 +190,11 @@ const shortDate = (d) => d ? String(d).slice(5) : ''
 
 const shortcuts = [
   { path: '/recruit/job', icon: 'Briefcase', title: '招聘管理', desc: '审核、上下架与维护招聘信息', theme: 'blue' },
-  { path: '/recruit/appUser', icon: 'User', title: 'C端用户', desc: '查看与管理求职用户', theme: 'green' },
-  { path: '/recruit/chat', icon: 'ChatDotRound', title: '在线沟通', desc: '回复用户咨询消息', theme: 'orange' },
-  { path: '/recruit/banner', icon: 'PictureFilled', title: '首页Banner', desc: '配置首页轮播图', theme: 'purple' },
-  { path: '/recruit/notice', icon: 'Bell', title: 'C端公告', desc: '发布公告与招聘政策', theme: 'cyan' },
-  { path: '/recruit/splash', icon: 'Monitor', title: 'App启动页', desc: '配置并发布启动页', theme: 'pink' }
+  { path: '/member/list', icon: 'User', title: '用户列表', desc: '查看与管理求职用户', theme: 'green' },
+  { path: '/comm/messages', icon: 'ChatDotRound', title: '在线沟通', desc: '回复用户咨询消息', theme: 'orange' },
+  { path: '/marketing/ads', icon: 'PictureFilled', title: '广告位管理', desc: '配置首页轮播图', theme: 'purple' },
+  { path: '/notice/list', icon: 'Bell', title: '公告栏管理', desc: '发布公告与招聘政策', theme: 'cyan' },
+  { path: '/marketing/splash', icon: 'Monitor', title: '启动页配置', desc: '配置并发布启动页', theme: 'pink' }
 ]
 
 function loadOverview() {

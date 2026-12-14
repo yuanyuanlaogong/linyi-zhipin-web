@@ -71,50 +71,6 @@ export const constantRoutes = [
     ]
   },
   {
-    path: '/recruit',
-    component: Layout,
-    redirect: '/recruit/job',
-    meta: { title: '招聘业务', icon: 'job' },
-    children: [
-      {
-        path: 'job',
-        component: () => import('@/views/recruit/job'),
-        name: 'RecruitJob',
-        meta: { title: '招聘管理', icon: 'job' }
-      },
-      {
-        path: 'appUser',
-        component: () => import('@/views/recruit/appUser'),
-        name: 'RecruitAppUser',
-        meta: { title: 'C端用户', icon: 'peoples' }
-      },
-      {
-        path: 'chat',
-        component: () => import('@/views/recruit/chat'),
-        name: 'RecruitChat',
-        meta: { title: '在线沟通', icon: 'message' }
-      },
-      {
-        path: 'banner',
-        component: () => import('@/views/recruit/banner'),
-        name: 'RecruitBanner',
-        meta: { title: '首页Banner', icon: 'star' }
-      },
-      {
-        path: 'notice',
-        component: () => import('@/views/recruit/notice'),
-        name: 'RecruitNotice',
-        meta: { title: 'C端公告', icon: 'bell' }
-      },
-      {
-        path: 'splash',
-        component: () => import('@/views/recruit/splash'),
-        name: 'RecruitSplash',
-        meta: { title: 'App启动页', icon: 'time' }
-      }
-    ]
-  },
-  {
     path: '/lock',
     component: () => import('@/views/lock'),
     hidden: true,
