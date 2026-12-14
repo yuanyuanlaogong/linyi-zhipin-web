@@ -245,6 +245,11 @@ export const MessagesPage: React.FC<MessagesPageProps> = ({
                     {lastMsg?.text}
                   </p>
                 </div>
+                {thread.unreadCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#C2410C] text-white text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                    {thread.unreadCount > 99 ? '99+' : thread.unreadCount}
+                  </span>
+                )}
                 <ChevronRight className="w-4 h-4 text-stone-400 shrink-0" />
               </button>
             );

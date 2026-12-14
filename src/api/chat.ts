@@ -49,3 +49,39 @@ export function sendMessage(jobId: number, content: string) {
   const body: AppChatSendRequest = { jobId, content };
   return http.post<AppChatSendResult>('/app/chat/message/send', body);
 }
+
+// ===== 本地已读游标 =====
+// 后端会话 VO 没有未读数字段，前端用「已读到的最大 messageId」自行计算未读。
+const READ_MAP_STORAGE_KEY = 'linyi:app:chat:read-map';
+
+/** 读取各会话已读游标：{ [sessionId]: 已读到的最大 messageId } */
+export function getChatReadMap(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(READ_MAP_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const result: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      const num = Number(value);
+      if (Number.isFinite(num) && num > 0) result[key] = num;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+/** 更新某个会话的已读游标（只前进，不后退） */
+export function setChatReadCursor(sessionId: number, messageId: number): void {
+  if (!sessionId || !messageId || messageId <= 0) return;
+  try {
+    const map = getChatReadMap();
+    const key = String(sessionId);
+    if ((map[key] ?? 0) >= messageId) return;
+    map[key] = messageId;
+    localStorage.setItem(READ_MAP_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}

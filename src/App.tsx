@@ -33,8 +33,10 @@ import {
   fetchSessionByJob,
   fetchSessionPage,
   fetchMessagePage,
+  getChatReadMap,
   pollMessages,
   sendMessage as apiSendMessage,
+  setChatReadCursor,
 } from './api/chat';
 import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent } from './api/content';
 import { fetchJobPage, fetchJobDetail } from './api/job';
@@ -129,6 +131,11 @@ export default function App() {
   useEffect(() => {
     chatsRef.current = chats;
   }, [chats]);
+  // 全局轮询读取当前会话，避免把 activeThreadId 放进依赖导致定时器反复重建
+  const activeThreadRef = useRef<string | null>(null);
+  useEffect(() => {
+    activeThreadRef.current = activeThreadId;
+  }, [activeThreadId]);
   const [banners, setBanners] = useState<BannerItem[]>(INITIAL_BANNERS);
   const [announcements, setAnnouncements] =
     useState<AnnouncementItem[]>(INITIAL_ANNOUNCEMENTS);
@@ -397,16 +404,23 @@ export default function App() {
   const loadSessions = async () => {
     try {
       const page = await fetchSessionPage({ pageNum: 1, pageSize: 50 });
+      const readMap = getChatReadMap();
       const threads: ChatThread[] = (page.records ?? []).map((s) => ({
         id: `chat-${s.sessionId}`,
         jobId: String(s.jobId),
         sessionId: s.sessionId,
+        lastMessageId: Number(s.latestMessageId) || 0,
         jobTitle: s.jobTitle,
         employerName: s.employerName,
         contactPhone: '',
         salary: '',
         location: '',
-        unreadCount: 0,
+        // 首屏先用 1 占位，全局轮询随后按已读游标修正为准确条数
+        unreadCount:
+          s.latestSenderType === 2 &&
+          Number(s.latestMessageId) > (readMap[String(s.sessionId)] ?? 0)
+            ? 1
+            : 0,
         messages: [],
       }));
       if (threads.length > 0) {
@@ -488,6 +502,14 @@ export default function App() {
             };
           })
         );
+        // 正在看这个会话，收到的消息视为已读，避免退出后又被算成未读
+        const latest = Math.max(
+          Number(result.lastMessageId) || 0,
+          maxMessageId(records)
+        );
+        if (latest > 0 && current.sessionId) {
+          setChatReadCursor(current.sessionId, latest);
+        }
       } catch {
         // 轮询失败静默重试，不打断用户
       }
@@ -495,6 +517,101 @@ export default function App() {
 
     return () => window.clearInterval(timer);
   }, [activeThreadId, loggedInPhone, activeSessionId]);
+
+  // 全局未读提醒：不在对话页时也扫描全部会话，发现对方新消息就亮角标
+  useEffect(() => {
+    if (!loggedInPhone || authChecking) return;
+    let stopped = false;
+    let inFlight = false;
+
+    const tick = async () => {
+      if (stopped || inFlight) return;
+      inFlight = true;
+      try {
+        const page = await fetchSessionPage({ pageNum: 1, pageSize: 50 });
+        if (stopped) return;
+        const sessions = page.records ?? [];
+        if (!sessions.length) return;
+
+        const readMap = getChatReadMap();
+        const activeId = activeThreadRef.current;
+        const unreadByKey: Record<string, number> = {};
+
+        for (const s of sessions) {
+          const key = `chat-${s.sessionId}`;
+          const cursor = readMap[String(s.sessionId)] ?? 0;
+          const latest = Number(s.latestMessageId) || 0;
+
+          if (key === activeId) {
+            // 正在看这个会话：收到即已读，推进游标避免退出后误报
+            setChatReadCursor(s.sessionId, latest);
+            unreadByKey[key] = 0;
+            continue;
+          }
+          // 只统计对方（管理员）发来的消息；latestSenderType 1=用户自己
+          if (s.latestSenderType !== 2 || latest <= cursor) {
+            unreadByKey[key] = 0;
+            continue;
+          }
+
+          let count = 1;
+          try {
+            const msgPage = await fetchMessagePage({
+              sessionId: s.sessionId,
+              pageSize: 50,
+            });
+            count = (msgPage.records ?? []).filter(
+              (m) => m.messageId > cursor && m.senderType === 2
+            ).length;
+          } catch {
+            // 精确条数拉取失败时至少提示 1 条
+          }
+          unreadByKey[key] = Math.max(count, 1);
+          if (stopped) return;
+        }
+
+        setChats((prev) => {
+          const byId = new Map(prev.map((c) => [c.id, c]));
+          const merged: ChatThread[] = sessions.map((s) => {
+            const key = `chat-${s.sessionId}`;
+            const old = byId.get(key);
+            return {
+              id: key,
+              jobId: String(s.jobId),
+              sessionId: s.sessionId,
+              lastMessageId: Math.max(
+                old?.lastMessageId ?? 0,
+                Number(s.latestMessageId) || 0
+              ),
+              jobTitle: s.jobTitle || old?.jobTitle || '',
+              employerName: s.employerName || old?.employerName || '',
+              contactPhone: old?.contactPhone || '',
+              salary: old?.salary || '',
+              location: old?.location || '',
+              unreadCount: unreadByKey[key] ?? 0,
+              messages: old?.messages ?? [],
+            };
+          });
+          // 保留本地新建、后端尚未创建会话的条目
+          for (const c of prev) {
+            if (!(c.id in unreadByKey)) merged.push(c);
+          }
+          return merged;
+        });
+      } catch {
+        // 全局轮询失败静默重试，不打断用户
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    void tick();
+    const timer = window.setInterval(tick, 8000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [loggedInPhone, authChecking]);
 
   const handleLogout = () => {
     // 调用后端登出（尽力而为，失败不阻塞）
@@ -560,6 +677,9 @@ export default function App() {
 
     try {
       const result = await apiSendMessage(numericJobId, text);
+      if (result?.messageId && thread.sessionId) {
+        setChatReadCursor(thread.sessionId, result.messageId);
+      }
       setChats((prev) =>
         prev.map((t) => {
           if (t.id !== threadId) return t;
@@ -616,6 +736,19 @@ export default function App() {
 
   const totalUnread = chats.reduce((sum, c) => sum + c.unreadCount, 0);
 
+  // 标签页标题也带未读提示，切到别的标签也能看到
+  const baseTitleRef = useRef(
+    typeof document !== 'undefined'
+      ? document.title.replace(/^\(\d+(\+)?\)\s*/, '')
+      : '临沂直聘'
+  );
+  useEffect(() => {
+    document.title =
+      totalUnread > 0
+        ? `(${totalUnread > 99 ? '99+' : totalUnread}) ${baseTitleRef.current}`
+        : baseTitleRef.current;
+  }, [totalUnread]);
+
   return (
     <div className="min-h-dvh w-full bg-[#E6E1D6] flex items-center justify-center overflow-hidden">
       {/* 1080 * 1920 (9:16) Portrait Vertical Canvas */}
@@ -641,7 +774,20 @@ export default function App() {
             </h1>
           </div>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-2">
+            {page !== 'home' && totalUnread > 0 && (
+              <button
+                type="button"
+                onClick={() => setPage('messages')}
+                aria-label={`在线沟通，${totalUnread} 条未读消息`}
+                className="relative min-h-[40px] min-w-[40px] rounded-xl bg-[#1E40AF] text-white flex items-center justify-center hover:bg-[#1E3A8A] transition-colors"
+              >
+                <MessageSquare className="w-4 h-4 @[720px]:w-5 @[720px]:h-5" />
+                <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#C2410C] text-white text-[10px] leading-[18px] text-center tabular-nums">
+                  {totalUnread > 99 ? '99+' : totalUnread}
+                </span>
+              </button>
+            )}
             {page === 'home' && (
               <div className="flex items-center gap-2">
                 {loggedInPhone && (
@@ -663,7 +809,7 @@ export default function App() {
                   <span>在线沟通</span>
                   {totalUnread > 0 && (
                     <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#C2410C] text-[10px] @[720px]:text-xs leading-none tabular-nums">
-                      {totalUnread}
+                      {totalUnread > 99 ? '99+' : totalUnread}
                     </span>
                   )}
                 </button>
@@ -755,7 +901,10 @@ export default function App() {
                     )
                   );
                   // 若该会话消息尚未加载，则拉取历史消息
-                  const thread = chats.find((c) => c.id === id);
+                  const thread = chatsRef.current.find((c) => c.id === id);
+                  if (thread?.sessionId) {
+                    setChatReadCursor(thread.sessionId, thread.lastMessageId ?? 0);
+                  }
                   if (thread && thread.sessionId && thread.messages.length === 0) {
                     fetchMessagePage({
                       sessionId: thread.sessionId,
