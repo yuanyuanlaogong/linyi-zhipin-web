@@ -21,6 +21,7 @@ import { HomePage } from './components/HomePage';
 import { JobDetailSheet } from './components/JobDetailSheet';
 import { MessagesPage } from './components/MessagesPage';
 import { PhoneLoginModal } from './components/PhoneLoginModal';
+import { AppChatMessageVo } from './api/types';
 import {
   AUTH_EXPIRED_EVENT,
   ApiError,
@@ -28,7 +29,13 @@ import {
   getToken,
 } from './api/http';
 import { logout as apiLogout } from './api/auth';
-import { fetchSessionByJob, fetchSessionPage, fetchMessagePage, sendMessage as apiSendMessage } from './api/chat';
+import {
+  fetchSessionByJob,
+  fetchSessionPage,
+  fetchMessagePage,
+  pollMessages,
+  sendMessage as apiSendMessage,
+} from './api/chat';
 import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent } from './api/content';
 import { fetchJobPage, fetchJobDetail } from './api/job';
 import { adVoToBanner, noticeListVoToAnnouncement, noticeDetailVoToAnnouncement, jobListVoToJobListing, jobDetailVoToJobListing } from './api/transform';
@@ -42,6 +49,7 @@ import {
   AnnouncementItem,
   AppPage,
   BannerItem,
+  ChatMessage,
   ChatThread,
   FindTab,
   HireTab,
@@ -57,6 +65,24 @@ function formatMsgTime(sentAt: string | undefined | null): string {
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
+}
+
+/** 后端 VO -> 前端消息；显式按 messageId 升序，保证旧消息在上、新消息在下 */
+function toChatMessages(records: AppChatMessageVo[] = []): ChatThread['messages'] {
+  return records
+    .slice()
+    .sort((a, b) => Number(a.messageId) - Number(b.messageId))
+    .map((m) => ({
+      id: `m-${m.messageId}`,
+      sender: m.senderType === 1 ? ('worker' as const) : ('employer' as const),
+      text: m.content,
+      timestamp: formatMsgTime(m.sentAt),
+    }));
+}
+
+/** 取消息列表中的最大 messageId，作为增量轮询游标 */
+function maxMessageId(records: AppChatMessageVo[] = []): number {
+  return records.reduce((max, m) => Math.max(max, Number(m.messageId) || 0), 0);
 }
 
 export default function App() {
@@ -98,6 +124,11 @@ export default function App() {
 
   const [jobs, setJobs] = useState<JobListing[]>([]);
   const [chats, setChats] = useState<ChatThread[]>([]);
+  // 轮询回调读取最新会话数据，避免把 chats 放进依赖导致定时器反复重建
+  const chatsRef = useRef<ChatThread[]>([]);
+  useEffect(() => {
+    chatsRef.current = chats;
+  }, [chats]);
   const [banners, setBanners] = useState<BannerItem[]>(INITIAL_BANNERS);
   const [announcements, setAnnouncements] =
     useState<AnnouncementItem[]>(INITIAL_ANNOUNCEMENTS);
@@ -283,21 +314,15 @@ export default function App() {
 
       // 2. 拉取历史消息（本地新会话无需拉取）
       let messages: ChatThread['messages'] = [];
+      let lastMessageId = 0;
       if (sessionId > 0) {
         try {
           const msgPage = await fetchMessagePage({
             sessionId,
             pageSize: 50,
           });
-          messages = (msgPage.records ?? [])
-            .slice()
-            .reverse()
-            .map((m) => ({
-              id: `m-${m.messageId}`,
-              sender: m.senderType === 1 ? ('worker' as const) : ('employer' as const),
-              text: m.content,
-              timestamp: formatMsgTime(m.sentAt),
-            }));
+          messages = toChatMessages(msgPage.records);
+          lastMessageId = maxMessageId(msgPage.records);
         } catch {
           // 无历史消息
         }
@@ -307,6 +332,7 @@ export default function App() {
         id: `chat-${sessionId > 0 ? sessionId : `local-${numericJobId}`}`,
         jobId: job.id,
         sessionId,
+        lastMessageId,
         jobTitle: session?.jobTitle || job.title,
         employerName: session?.employerName || `${job.contactName} · ${job.companyName}`,
         contactPhone: job.contactPhone,
@@ -429,6 +455,47 @@ export default function App() {
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
   }, []);
 
+  // 会话打开期间增量轮询，让对方消息自动到达（主流 IM 的标准体验）
+  const activeSessionId =
+    chats.find((c) => c.id === activeThreadId)?.sessionId ?? 0;
+  useEffect(() => {
+    if (!activeThreadId || !loggedInPhone || !activeSessionId) return;
+
+    const timer = window.setInterval(async () => {
+      const current = chatsRef.current.find((c) => c.id === activeThreadId);
+      if (!current?.sessionId) return;
+      try {
+        const result = await pollMessages({
+          sessionId: current.sessionId,
+          afterMessageId: current.lastMessageId ?? 0,
+        });
+        const records = result.records ?? [];
+        if (!records.length) return;
+        setChats((prev) =>
+          prev.map((c) => {
+            if (c.id !== activeThreadId) return c;
+            const existing = new Set(c.messages.map((m) => m.id));
+            const added = toChatMessages(records).filter(
+              (m) => !existing.has(m.id)
+            );
+            return {
+              ...c,
+              messages: added.length ? [...c.messages, ...added] : c.messages,
+              lastMessageId: Math.max(
+                c.lastMessageId ?? 0,
+                Number(result.lastMessageId) || maxMessageId(records)
+              ),
+            };
+          })
+        );
+      } catch {
+        // 轮询失败静默重试，不打断用户
+      }
+    }, 5000);
+
+    return () => window.clearInterval(timer);
+  }, [activeThreadId, loggedInPhone, activeSessionId]);
+
   const handleLogout = () => {
     // 调用后端登出（尽力而为，失败不阻塞）
     apiLogout().catch(() => {});
@@ -455,11 +522,14 @@ export default function App() {
       now.getMinutes()
     ).padStart(2, '0')}`;
 
-    const userMsg = {
-      id: `msg-${Date.now()}`,
-      sender: 'worker' as const,
+    // 本地乐观消息：真实 id 由后端返回后替换，避免轮询重复拉取自己刚发的消息
+    const localId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const userMsg: ChatMessage = {
+      id: localId,
+      sender: 'worker',
       text,
       timestamp: timeStr,
+      sending: true,
     };
 
     setChats((prev) =>
@@ -470,28 +540,70 @@ export default function App() {
       )
     );
 
-    // 接入后端：通过 jobId 发送消息
+    // 本地 mock 岗位无后端会话，直接标记为已发送
     const numericJobId = Number(thread.jobId);
-    if (Number.isFinite(numericJobId) && numericJobId > 0) {
-      apiSendMessage(numericJobId, text)
-        .then((result) => {
-          // 首次发消息时后端可能才真正创建会话，回填 sessionId
-          if (result?.sessionId && result.sessionId !== thread.sessionId) {
-            setChats((prev) =>
-              prev.map((t) =>
-                t.id === threadId ? { ...t, sessionId: result.sessionId } : t
-              )
-            );
-          }
+    if (!Number.isFinite(numericJobId) || numericJobId <= 0) {
+      setChats((prev) =>
+        prev.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                messages: t.messages.map((m) =>
+                  m.id === localId ? { ...m, sending: false } : m
+                ),
+              }
+            : t
+        )
+      );
+      return;
+    }
+
+    try {
+      const result = await apiSendMessage(numericJobId, text);
+      setChats((prev) =>
+        prev.map((t) => {
+          if (t.id !== threadId) return t;
+          return {
+            ...t,
+            // 首次发消息时后端可能才创建会话，回填 sessionId
+            sessionId: result?.sessionId || t.sessionId,
+            lastMessageId: Math.max(
+              t.lastMessageId ?? 0,
+              Number(result?.messageId) || 0
+            ),
+            messages: t.messages.map((m) =>
+              m.id === localId
+                ? {
+                    ...m,
+                    id: result?.messageId ? `m-${result.messageId}` : m.id,
+                    sending: false,
+                  }
+                : m
+            ),
+          };
         })
-        .catch((err) => {
-          console.error('[chat] 发送消息失败:', err);
-          showToast(
-            err instanceof Error && err.message
-              ? err.message
-              : '消息发送失败，请稍后重试'
-          );
-        });
+      );
+    } catch (err) {
+      console.error('[chat] 发送消息失败:', err);
+      setChats((prev) =>
+        prev.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                messages: t.messages.map((m) =>
+                  m.id === localId
+                    ? { ...m, sending: false, failed: true }
+                    : m
+                ),
+              }
+            : t
+        )
+      );
+      showToast(
+        err instanceof Error && err.message
+          ? err.message
+          : '消息发送失败，请稍后重试'
+      );
     }
   };
 
@@ -650,21 +762,13 @@ export default function App() {
                       pageSize: 50,
                     })
                       .then((msgPage) => {
-                        const msgs = (msgPage.records ?? [])
-                          .slice()
-                          .reverse()
-                          .map((m) => ({
-                            id: `m-${m.messageId}`,
-                            sender:
-                              m.senderType === 1
-                                ? ('worker' as const)
-                                : ('employer' as const),
-                            text: m.content,
-                            timestamp: formatMsgTime(m.sentAt),
-                          }));
+                        const msgs = toChatMessages(msgPage.records);
+                        const cursor = maxMessageId(msgPage.records);
                         setChats((prev) =>
                           prev.map((c) =>
-                            c.id === id ? { ...c, messages: msgs } : c
+                            c.id === id
+                              ? { ...c, messages: msgs, lastMessageId: cursor }
+                              : c
                           )
                         );
                       })

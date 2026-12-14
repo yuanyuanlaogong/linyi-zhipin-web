@@ -75,6 +75,9 @@ export interface ChatMessage {
   sender: 'worker' | 'employer';
   text: string;
   timestamp: string;
+  /** 发送中/失败，仅本地乐观消息使用 */
+  sending?: boolean;
+  failed?: boolean;
 }
 
 export interface ChatThread {
@@ -82,6 +85,8 @@ export interface ChatThread {
   jobId: string;
   /** 后端会话 ID（数字），接入后端后使用 */
   sessionId?: number;
+  /** 增量轮询游标：已收到的最大 messageId */
+  lastMessageId?: number;
   jobTitle: string;
   employerName: string;
   contactPhone: string;

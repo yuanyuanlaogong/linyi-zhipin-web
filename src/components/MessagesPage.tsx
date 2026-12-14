@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
@@ -36,6 +36,15 @@ export const MessagesPage: React.FC<MessagesPageProps> = ({
   onLogout,
 }) => {
   const [draft, setDraft] = useState('');
+  const messageListRef = useRef<HTMLDivElement | null>(null);
+  const messageCount =
+    threads.find((t) => t.id === activeThreadId)?.messages.length ?? 0;
+
+  // 新消息到达后自动滚到底部，始终看到最新对话
+  useLayoutEffect(() => {
+    const el = messageListRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [activeThreadId, messageCount]);
 
   if (!loggedInPhone) {
     return (
@@ -100,7 +109,10 @@ export const MessagesPage: React.FC<MessagesPageProps> = ({
         </div>
 
         {/* Message List */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 @[720px]:px-6 @[720px]:py-6 space-y-3.5">
+        <div
+          ref={messageListRef}
+          className="flex-1 overflow-y-auto px-4 py-4 @[720px]:px-6 @[720px]:py-6 space-y-3.5"
+        >
           <div className="text-center text-xs text-stone-400">
             工作地点：{activeThread.location}
           </div>
@@ -121,8 +133,12 @@ export const MessagesPage: React.FC<MessagesPageProps> = ({
               >
                 {msg.text}
               </div>
-              <span className="text-[11px] text-stone-400 mt-1 tabular-nums px-1">
-                {msg.timestamp}
+              <span
+                className={`text-[11px] mt-1 tabular-nums px-1 ${
+                  msg.failed ? 'text-red-500' : 'text-stone-400'
+                }`}
+              >
+                {msg.failed ? '发送失败' : msg.sending ? '发送中…' : msg.timestamp}
               </span>
             </div>
           ))}
