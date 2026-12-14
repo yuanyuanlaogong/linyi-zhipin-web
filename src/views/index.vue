@@ -1,6 +1,6 @@
 <template>
   <div class="app-container dashboard">
-    <!-- 欢迎横幅 -->
+    <!-- 顶部欢迎横幅 -->
     <div class="welcome-banner">
       <div class="welcome-inner">
         <div class="welcome-left">
@@ -17,136 +17,196 @@
       <span class="banner-circle c3"></span>
     </div>
 
-    <!-- 核心指标 -->
-    <div class="section-head">
-      <div class="section-head-left">
-        <span class="section-bar"></span>
-        <span class="section-name">核心指标</span>
-      </div>
-      <div class="section-head-right">
-        <el-radio-group v-model="days" size="small" @change="loadOverview">
-          <el-radio-button :value="7">近7天</el-radio-button>
-          <el-radio-button :value="30">近30天</el-radio-button>
-          <el-radio-button :value="90">近90天</el-radio-button>
-        </el-radio-group>
-        <el-button link type="primary" icon="Refresh" style="margin-left: 10px" @click="loadOverview">刷新</el-button>
-      </div>
-    </div>
+    <el-skeleton v-if="loading" :rows="5" animated />
 
-    <el-skeleton v-if="loading" :rows="3" animated />
     <template v-else>
-      <el-row :gutter="16" class="metric-row">
-        <el-col v-for="card in metricCards" :key="card.key" :xs="24" :sm="12" :md="8">
-          <div class="metric-card" :class="'theme-' + card.theme">
-            <div class="metric-icon"><el-icon><component :is="card.icon" /></el-icon></div>
-            <div class="metric-body">
-              <div class="metric-label">{{ card.label }}</div>
-              <div class="metric-value">{{ card.value ?? 0 }}</div>
-              <div class="metric-sub">{{ card.sub }}</div>
-            </div>
+      <!-- 第一行：2 列 KPI 汇总 -->
+      <div class="kpi-row">
+        <div class="kpi-card" @click="go('/member/list')">
+          <div class="kpi-head">
+            <span class="kpi-label">平台注册用户</span>
+            <el-icon class="kpi-icon blue"><User /></el-icon>
           </div>
-        </el-col>
-      </el-row>
-
-      <el-row :gutter="16" class="content-row">
-        <!-- 增长趋势 -->
-        <el-col :xs="24" :lg="16">
-          <div class="panel">
-            <div class="panel-head">
-              <span class="panel-title">用户 / 招聘增长趋势</span>
-              <div class="chart-legend">
-                <span><i class="dot dot-user"></i>新增用户</span>
-                <span><i class="dot dot-job"></i>新增招聘</span>
-              </div>
-            </div>
-            <div class="chart-body">
-              <el-empty v-if="!trends.length" description="暂无趋势数据" :image-size="60" />
-              <div v-else class="chart-bars">
-                <div v-for="t in trends" :key="t.statDate" class="bar-group">
-                  <div class="bars">
-                    <el-tooltip :content="`新增用户 ${t.newUserCount ?? 0}`" placement="top">
-                      <div class="bar bar-user" :style="{ height: barHeight(t.newUserCount) + '%' }"></div>
-                    </el-tooltip>
-                    <el-tooltip :content="`新增招聘 ${t.newJobCount ?? 0}`" placement="top">
-                      <div class="bar bar-job" :style="{ height: barHeight(t.newJobCount) + '%' }"></div>
-                    </el-tooltip>
-                  </div>
-                  <div class="bar-label">{{ shortDate(t.statDate) }}</div>
-                </div>
-              </div>
-            </div>
+          <div class="kpi-value">{{ formatNum(overview.totalUserCount) }}</div>
+          <div class="kpi-foot">
+            <span>累计注册用户规模</span>
+            <span class="kpi-up">日新增 +{{ overview.todayNewUserCount ?? 0 }}</span>
           </div>
-        </el-col>
-
-        <!-- 右侧：招聘构成 + 最新公告 -->
-        <el-col :xs="24" :lg="8">
-          <div class="panel composition-panel">
-            <div class="panel-head"><span class="panel-title">招聘构成</span></div>
-            <div class="composition-list">
-              <div v-for="card in breakdownCards" :key="card.key" class="composition-item">
-                <div class="composition-icon" :class="'theme-' + card.theme"><el-icon><component :is="card.icon" /></el-icon></div>
-                <span class="composition-label">{{ card.label }}</span>
-                <span class="composition-value">{{ card.value ?? 0 }}</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="panel notice-panel">
-            <div class="panel-head">
-              <span class="panel-title">最新公告</span>
-              <el-button link type="primary" @click="$router.push('/notice/list')">查看全部</el-button>
-            </div>
-            <div class="notice-body">
-              <el-empty v-if="!latestNotices.length" description="暂无公告" :image-size="50" />
-              <div v-else class="notice-list">
-                <div v-for="n in latestNotices" :key="n.noticeId" class="notice-item">
-                  <span v-if="n.isPinned" class="pin-tag">置顶</span>
-                  <span class="notice-title">{{ n.noticeTitle || n.title }}</span>
-                  <span class="notice-time">{{ (n.noticeTime || n.createdAt || '').slice(0, 10) }}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </el-col>
-      </el-row>
-    </template>
-
-    <!-- 快捷入口 -->
-    <div class="section-head shortcut-head">
-      <div class="section-head-left">
-        <span class="section-bar"></span>
-        <span class="section-name">快捷入口</span>
-      </div>
-    </div>
-    <el-row :gutter="16">
-      <el-col v-for="item in shortcuts" :key="item.path" :xs="24" :sm="12" :md="8" :lg="8" style="margin-bottom: 16px">
-        <div class="shortcut-card" :class="'theme-' + item.theme" @click="$router.push(item.path)">
-          <div class="shortcut-icon"><el-icon><component :is="item.icon" /></el-icon></div>
-          <div class="shortcut-text">
-            <div class="shortcut-title">{{ item.title }}</div>
-            <div class="shortcut-desc">{{ item.desc }}</div>
-          </div>
-          <el-icon class="shortcut-arrow"><ArrowRight /></el-icon>
         </div>
-      </el-col>
-    </el-row>
+
+        <div class="kpi-card" @click="go('/recruit/job')">
+          <div class="kpi-head">
+            <span class="kpi-label">招工条数</span>
+            <el-icon class="kpi-icon blue"><Briefcase /></el-icon>
+          </div>
+          <div class="kpi-value">
+            {{ totalJobs }} <span class="kpi-unit">条</span>
+          </div>
+          <div class="kpi-foot kpi-split">
+            <span>国内 {{ overview.domesticPublishedCount ?? 0 }} 条</span>
+            <span aria-hidden="true">·</span>
+            <span>国外 {{ overview.overseasPublishedCount ?? 0 }} 条</span>
+            <span aria-hidden="true">·</span>
+            <span>临时工 {{ overview.tempPublishedCount ?? 0 }} 条</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第二行：趋势图 + 业务板块分布 -->
+      <div class="chart-row">
+        <div class="panel chart-panel">
+          <div class="panel-head">
+            <div>
+              <div class="panel-title">新增招工条数与平台注册用户数量趋势</div>
+              <div class="panel-sub">统计各周期新增招工条数（左轴）与平台累计注册用户数量（右轴）变化</div>
+            </div>
+            <div class="range-switch">
+              <span class="range-btn" :class="{ active: days === 7 }" @click="setRange(7)">近 7 日</span>
+              <span class="range-btn" :class="{ active: days === 30 }" @click="setRange(30)">近 30 日</span>
+            </div>
+          </div>
+
+          <div class="chart-legend">
+            <span><i class="lg lg-bar"></i>新增招工条数（条）</span>
+            <span><i class="lg lg-line"></i>平台注册用户数量（人）</span>
+          </div>
+
+          <div ref="chartRef" class="trend-chart"></div>
+        </div>
+
+        <div class="panel mix-panel">
+          <div class="panel-title">招工业务板块分布</div>
+          <div class="panel-sub">点击对应模块快速进入管理列表</div>
+
+          <div class="mix-list">
+            <div
+              v-for="item in mixCards"
+              :key="item.key"
+              class="mix-item"
+              @click="go(item.target)"
+            >
+              <div class="mix-row">
+                <span class="mix-label">
+                  <el-icon class="mix-icon"><component :is="item.icon" /></el-icon>
+                  {{ item.label }}
+                </span>
+                <span class="mix-count">{{ item.count }} 条</span>
+              </div>
+              <div class="mix-bar">
+                <div class="mix-bar-fill" :class="'fill-' + item.theme" :style="{ width: item.pct + '%' }"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mix-quick">
+            <div class="quick-btn" @click="go('/comm/messages')">
+              <span>历史沟通记录</span>
+              <el-icon><TopRight /></el-icon>
+            </div>
+            <div class="quick-btn" @click="go('/marketing/splash')">
+              <span>启动页配置</span>
+              <el-icon><TopRight /></el-icon>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第三行：最新消息 + 最新公告 -->
+      <div class="list-row">
+        <div class="panel list-panel">
+          <div class="panel-head">
+            <span class="panel-title">最新在线沟通消息</span>
+            <el-button link type="primary" @click="go('/comm/messages')">查看全部消息</el-button>
+          </div>
+          <div class="list-body">
+            <el-empty v-if="!latestMessages.length" description="暂无消息" :image-size="50" />
+            <div v-else class="msg-list">
+              <div v-for="m in latestMessages" :key="m.messageId" class="msg-item" @click="go('/comm/messages')">
+                <div class="msg-main">
+                  <div class="msg-top">
+                    <span class="msg-name">{{ m.userNickname || '用户' }}</span>
+                    <span class="msg-phone">{{ m.userPhone }}</span>
+                    <span class="msg-dot">·</span>
+                    <span class="msg-job">{{ m.jobTitle || labelOfJobCategory(m.jobCategory) }}</span>
+                  </div>
+                  <div class="msg-content">{{ m.content }}</div>
+                </div>
+                <div class="msg-time">{{ (m.sentAt || '').slice(5, 16) }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel list-panel">
+          <div class="panel-head">
+            <span class="panel-title">公告栏最新动态</span>
+            <el-button link type="primary" @click="go('/notice/list')">管理公告栏</el-button>
+          </div>
+          <div class="list-body">
+            <el-empty v-if="!latestNotices.length" description="暂无公告" :image-size="50" />
+            <div v-else class="notice-list">
+              <div v-for="n in latestNotices" :key="n.noticeId" class="notice-item" @click="go('/notice/list')">
+                <div class="notice-main">
+                  <div class="notice-top">
+                    <el-icon class="notice-icon"><Bell /></el-icon>
+                    <span class="notice-title">{{ n.noticeTitle }}</span>
+                  </div>
+                  <div class="notice-meta">
+                    <span>{{ labelOfNoticeType(n.noticeType) }}</span>
+                    <span class="msg-dot">·</span>
+                    <span class="notice-time">{{ (n.noticeTime || '').slice(0, 10) }}</span>
+                    <template v-if="n.isPinned">
+                      <span class="msg-dot">·</span>
+                      <span class="notice-pin">置顶</span>
+                    </template>
+                  </div>
+                </div>
+                <span class="notice-status">展示中</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
 <script setup name="Index">
 import { getDashboardOverview } from '@/api/recruit/dashboard'
 import useUserStore from '@/store/modules/user'
+import * as echarts from 'echarts'
+import { useRouter } from 'vue-router'
+import { User, Briefcase, OfficeBuilding, MapLocation, Clock, Bell, TopRight } from '@element-plus/icons-vue'
 
+const { proxy } = getCurrentInstance()
+const router = useRouter()
 const userStore = useUserStore()
+
 const nickName = computed(() => userStore.nickName || '管理员')
 const days = ref(7)
 const loading = ref(true)
 const overview = ref({})
 const now = ref(new Date())
+const chartRef = ref(null)
+let chartInstance = null
 
 const trends = computed(() => Array.isArray(overview.value?.trends) ? overview.value.trends : [])
 const latestNotices = computed(() => Array.isArray(overview.value?.latestNotices) ? overview.value.latestNotices : [])
 const cutoff = computed(() => overview.value?.statisticsCutoff || '')
+
+// 最新消息：按 sessionId 去重，每个会话取最新一条
+const latestMessages = computed(() => {
+  const list = Array.isArray(overview.value?.latestMessages) ? overview.value.latestMessages : []
+  const seen = new Map()
+  list.forEach(m => { if (!seen.has(m.sessionId)) seen.set(m.sessionId, m) })
+  return Array.from(seen.values()).slice(0, 4)
+})
+
+const totalJobs = computed(() =>
+  (overview.value?.domesticPublishedCount ?? 0) +
+  (overview.value?.overseasPublishedCount ?? 0) +
+  (overview.value?.tempPublishedCount ?? 0)
+)
 
 const greeting = computed(() => {
   const h = now.value.getHours()
@@ -162,40 +222,28 @@ const dateText = computed(() => {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${week}`
 })
 
-// 按后端实际返回字段展示（已与 /recruit/dashboard/overview 联调对齐）
-const metricCards = computed(() => {
+const mixCards = computed(() => {
   const d = overview.value || {}
+  const total = totalJobs.value || 1
   return [
-    { key: 'totalUserCount', label: 'C端用户总数', value: d.totalUserCount ?? d.totalUsers, icon: 'User', theme: 'blue', sub: '累计注册用户' },
-    { key: 'todayNewUserCount', label: '今日新增用户', value: d.todayNewUserCount ?? d.todayNewUsers, icon: 'TrendCharts', theme: 'green', sub: '今日新注册' },
-    { key: 'totalPublishedCount', label: '累计发布招聘', value: d.totalPublishedCount ?? d.totalJobs, icon: 'Briefcase', theme: 'orange', sub: '平台招聘信息' }
-  ]
-})
-const breakdownCards = computed(() => {
-  const d = overview.value || {}
-  return [
-    { key: 'domesticPublishedCount', label: '国内招聘', value: d.domesticPublishedCount, icon: 'OfficeBuilding', theme: 'blue' },
-    { key: 'overseasPublishedCount', label: '出国招聘', value: d.overseasPublishedCount, icon: 'Promotion', theme: 'purple' },
-    { key: 'tempPublishedCount', label: '零工招聘', value: d.tempPublishedCount, icon: 'Tools', theme: 'cyan' }
-  ]
+    { key: 'domestic', label: '国内招聘信息', count: d.domesticPublishedCount ?? 0, theme: 'blue', icon: 'OfficeBuilding', target: '/recruit/job' },
+    { key: 'overseas', label: '国外劳务项目', count: d.overseasPublishedCount ?? 0, theme: 'indigo', icon: 'MapLocation', target: '/recruit/job' },
+    { key: 'temp', label: '临时工 / 日结零工', count: d.tempPublishedCount ?? 0, theme: 'green', icon: 'Clock', target: '/recruit/job' }
+  ].map(item => ({ ...item, pct: Math.round((item.count / total) * 100) }))
 })
 
-const chartMax = computed(() => {
-  let m = 0
-  trends.value.forEach(t => { m = Math.max(m, t.newUserCount || 0, t.newJobCount || 0) })
-  return m || 1
-})
-const barHeight = (v) => Math.max(3, Math.round(((v || 0) / chartMax.value) * 100))
-const shortDate = (d) => d ? String(d).slice(5) : ''
+const labelOfJobCategory = (v) => ({ 1: '国内招聘', 2: '出国劳务', 3: '临时工' })[v] || ''
+const labelOfNoticeType = (v) => ({ 1: '系统通知', 2: '招工政策', 3: '重要公告' })[v] || '公告'
+const formatNum = (v) => (v ?? 0).toLocaleString()
+const go = (path) => router.push(path)
 
-const shortcuts = [
-  { path: '/recruit/job', icon: 'Briefcase', title: '招聘管理', desc: '审核、上下架与维护招聘信息', theme: 'blue' },
-  { path: '/member/list', icon: 'User', title: '用户列表', desc: '查看与管理求职用户', theme: 'green' },
-  { path: '/comm/messages', icon: 'ChatDotRound', title: '在线沟通', desc: '回复用户咨询消息', theme: 'orange' },
-  { path: '/marketing/ads', icon: 'PictureFilled', title: '广告位管理', desc: '配置首页轮播图', theme: 'purple' },
-  { path: '/notice/list', icon: 'Bell', title: '公告栏管理', desc: '发布公告与招聘政策', theme: 'cyan' },
-  { path: '/marketing/splash', icon: 'Monitor', title: '启动页配置', desc: '配置并发布启动页', theme: 'pink' }
-]
+function setRange(d) {
+  if (d === days.value) return
+  days.value = d
+  // 切换范围会重新 loading，v-if 会卸载图表 DOM，先销毁旧实例
+  if (chartInstance) { chartInstance.dispose(); chartInstance = null }
+  loadOverview()
+}
 
 function loadOverview() {
   loading.value = true
@@ -203,13 +251,88 @@ function loadOverview() {
     overview.value = res.data || {}
     now.value = new Date()
     loading.value = false
-  }).catch(() => { overview.value = {}; loading.value = false })
+    nextTick(() => renderChart())
+  }).catch(() => { overview.value = {}; loading.value = false; nextTick(() => renderChart()) })
 }
-loadOverview()
+
+function renderChart() {
+  if (!chartRef.value) return
+  if (!chartInstance) {
+    chartInstance = echarts.init(chartRef.value)
+  }
+  const list = trends.value
+  const dates = list.map(t => String(t.statDate || '').slice(5))
+  const jobs = list.map(t => t.newJobCount ?? 0)
+  const users = list.map(t => t.newUserCount ?? 0)
+
+  chartInstance.setOption({
+    grid: { left: 48, right: 56, top: 30, bottom: 28 },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    legend: { show: false },
+    xAxis: {
+      type: 'category',
+      data: dates,
+      axisLine: { lineStyle: { color: '#c0c4cc' } },
+      axisLabel: { color: '#909399', fontSize: 11 }
+    },
+    yAxis: [
+      {
+        type: 'value',
+        name: '招工条数',
+        nameTextStyle: { color: '#909399', fontSize: 11 },
+        minInterval: 1,
+        axisLabel: { color: '#909399', fontSize: 11 },
+        splitLine: { lineStyle: { type: 'dashed', color: '#e4e7ed' } }
+      },
+      {
+        type: 'value',
+        name: '注册用户',
+        nameTextStyle: { color: '#909399', fontSize: 11 },
+        minInterval: 1,
+        axisLabel: { color: '#909399', fontSize: 11 },
+        splitLine: { show: false }
+      }
+    ],
+    series: [
+      {
+        name: '新增招工条数',
+        type: 'bar',
+        barWidth: 24,
+        itemStyle: { color: '#409eff', borderRadius: [3, 3, 0, 0] },
+        data: jobs
+      },
+      {
+        name: '新增注册用户',
+        type: 'line',
+        yAxisIndex: 1,
+        smooth: true,
+        symbol: 'circle',
+        symbolSize: 7,
+        lineStyle: { width: 2, color: '#67c23a' },
+        itemStyle: { color: '#67c23a' },
+        data: users
+      }
+    ]
+  })
+}
+
+function handleResize() {
+  if (chartInstance) chartInstance.resize()
+}
+
+onMounted(() => {
+  loadOverview()
+  window.addEventListener('resize', handleResize)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleResize)
+  if (chartInstance) { chartInstance.dispose(); chartInstance = null }
+})
 </script>
 
 <style scoped>
-/* 内容区边距由全局 .app-container 提供（padding: 20px），这里不再覆盖 */
+.dashboard { padding-bottom: 8px; }
 
 /* 欢迎横幅 */
 .welcome-banner {
@@ -219,17 +342,9 @@ loadOverview()
   background: linear-gradient(120deg, #2b6cb0 0%, #3b5bdb 45%, #7048a8 100%);
   color: #fff;
   padding: 28px 32px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
-.welcome-inner {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 16px;
-}
+.welcome-inner { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
 .welcome-title { font-size: 24px; font-weight: 700; letter-spacing: 0.5px; }
 .welcome-desc { margin-top: 10px; font-size: 14px; opacity: 0.85; }
 .welcome-right { text-align: right; }
@@ -240,161 +355,95 @@ loadOverview()
 .banner-circle.c2 { width: 140px; height: 140px; right: 120px; bottom: -80px; }
 .banner-circle.c3 { width: 80px; height: 80px; left: 42%; top: -40px; }
 
-/* 区块标题 */
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.section-head-left { display: flex; align-items: center; gap: 10px; }
-.section-bar { width: 4px; height: 18px; border-radius: 2px; background: var(--el-color-primary); }
-.section-name { font-size: 17px; font-weight: 600; color: var(--el-text-color-primary); }
-
-/* 指标卡片 */
-.metric-row { margin-bottom: 4px; }
-.metric-card {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  height: 128px;
-  padding: 0 22px;
-  border-radius: 12px;
+/* KPI 卡片 */
+.kpi-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 16px; }
+.kpi-card {
   background: var(--el-bg-color);
   border: 1px solid var(--el-border-color-lighter);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-  margin-bottom: 16px;
-}
-.metric-card:hover { transform: translateY(-3px); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.1); }
-.metric-icon {
-  flex: 0 0 60px;
-  height: 60px;
-  border-radius: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 28px;
-  color: #fff;
-}
-.metric-label { font-size: 13px; color: var(--el-text-color-regular); }
-.metric-value { font-size: 32px; font-weight: 700; line-height: 1.2; margin: 4px 0; color: var(--el-text-color-primary); }
-.metric-sub { font-size: 12px; color: var(--el-text-color-secondary); }
-
-/* 主题渐变（装饰色，兼容明暗主题） */
-.theme-blue .metric-icon, .theme-blue .composition-icon, .theme-blue .shortcut-icon { background: linear-gradient(135deg, #409eff, #1e6fff); }
-.theme-green .metric-icon, .theme-green .composition-icon, .theme-green .shortcut-icon { background: linear-gradient(135deg, #5ddc9c, #1a9e63); }
-.theme-orange .metric-icon, .theme-orange .composition-icon, .theme-orange .shortcut-icon { background: linear-gradient(135deg, #f7a83e, #e06a1c); }
-.theme-purple .metric-icon, .theme-purple .composition-icon, .theme-purple .shortcut-icon { background: linear-gradient(135deg, #a06fd6, #6f42c1); }
-.theme-cyan .metric-icon, .theme-cyan .composition-icon, .theme-cyan .shortcut-icon { background: linear-gradient(135deg, #3fc3d6, #0d8a9e); }
-.theme-pink .metric-icon, .theme-pink .composition-icon, .theme-pink .shortcut-icon { background: linear-gradient(135deg, #f07fb0, #d63a79); }
-
-/* 通用面板 */
-.panel {
   border-radius: 12px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
-  margin-bottom: 16px;
-  overflow: hidden;
-}
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-.panel-title { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
-.chart-legend { display: flex; gap: 18px; font-size: 12px; color: var(--el-text-color-regular); }
-.chart-legend span { display: flex; align-items: center; gap: 6px; }
-.dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
-.dot-user { background: #409eff; }
-.dot-job { background: #5ddc9c; }
-
-/* 柱状图 */
-.chart-body { padding: 22px 20px 16px; height: 280px; }
-.chart-bars {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-around;
-  height: 100%;
-  gap: 10px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  padding: 0 6px;
-}
-.bar-group { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 24px; }
-.bars { display: flex; align-items: flex-end; justify-content: center; gap: 4px; flex: 1; width: 100%; }
-.bar { width: 16px; max-width: 40%; border-radius: 4px 4px 0 0; transition: height 0.4s ease; cursor: pointer; min-height: 3px; }
-.bar-user { background: linear-gradient(180deg, #69b1ff, #409eff); }
-.bar-job { background: linear-gradient(180deg, #7ee0ae, #1a9e63); }
-.bar-label { font-size: 11px; color: var(--el-text-color-secondary); padding-top: 8px; white-space: nowrap; }
-
-/* 招聘构成 */
-.composition-list { padding: 10px 20px 16px; }
-.composition-item { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
-.composition-item + .composition-item { border-top: 1px dashed var(--el-border-color-lighter); }
-.composition-icon {
-  flex: 0 0 38px;
-  height: 38px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  color: #fff;
-}
-.composition-label { flex: 1; font-size: 14px; color: var(--el-text-color-regular); }
-.composition-value { font-size: 20px; font-weight: 700; color: var(--el-text-color-primary); }
-
-/* 最新公告 */
-.notice-body { padding: 6px 20px 14px; max-height: 220px; overflow-y: auto; }
-.notice-item { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
-.notice-item + .notice-item { border-top: 1px dashed var(--el-border-color-lighter); }
-.pin-tag { flex: 0 0 auto; font-size: 11px; color: #fff; background: var(--el-color-danger); padding: 1px 6px; border-radius: 4px; }
-.notice-title { flex: 1; font-size: 13px; color: var(--el-text-color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.notice-time { flex: 0 0 auto; font-size: 12px; color: var(--el-text-color-secondary); }
-
-/* 快捷入口 */
-.shortcut-head { margin-top: 8px; }
-.shortcut-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  height: 96px;
-  padding: 0 18px;
-  border-radius: 12px;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+  padding: 20px;
   cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.kpi-card:hover { border-color: var(--el-color-primary-light-5); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06); }
+.kpi-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.kpi-label { font-size: 13px; color: var(--el-text-color-regular); }
+.kpi-icon { font-size: 20px; }
+.kpi-icon.blue { color: var(--el-color-primary); }
+.kpi-value { font-size: 32px; font-weight: 700; line-height: 1.2; color: var(--el-text-color-primary); }
+.kpi-unit { font-size: 14px; font-weight: 400; color: var(--el-text-color-secondary); }
+.kpi-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--el-text-color-secondary); }
+.kpi-split { justify-content: flex-start; gap: 8px; }
+.kpi-up { color: var(--el-color-success); font-weight: 600; }
+
+/* 面板 */
+.panel {
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 12px;
+  margin-bottom: 16px;
   overflow: hidden;
 }
-.shortcut-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; opacity: 0.85; }
-.shortcut-card.theme-blue::before { background: linear-gradient(#409eff, #1e6fff); }
-.shortcut-card.theme-green::before { background: linear-gradient(#5ddc9c, #1a9e63); }
-.shortcut-card.theme-orange::before { background: linear-gradient(#f7a83e, #e06a1c); }
-.shortcut-card.theme-purple::before { background: linear-gradient(#a06fd6, #6f42c1); }
-.shortcut-card.theme-cyan::before { background: linear-gradient(#3fc3d6, #0d8a9e); }
-.shortcut-card.theme-pink::before { background: linear-gradient(#f07fb0, #d63a79); }
-.shortcut-card:hover { transform: translateY(-3px); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12); border-color: var(--el-color-primary-light-7); }
-.shortcut-icon {
-  flex: 0 0 48px;
-  height: 48px;
-  border-radius: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 22px;
-  color: #fff;
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--el-border-color-lighter); flex-wrap: wrap; gap: 12px; }
+.panel-title { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
+.panel-sub { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 4px; }
+
+/* 趋势图 */
+.chart-row { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+.chart-panel { min-width: 0; }
+.range-switch { display: flex; gap: 4px; background: var(--el-fill-color-light); border-radius: 6px; padding: 3px; }
+.range-btn { padding: 4px 14px; font-size: 12px; border-radius: 4px; cursor: pointer; color: var(--el-text-color-regular); transition: all 0.2s; }
+.range-btn.active { background: var(--el-bg-color); color: var(--el-text-color-primary); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+.chart-legend { display: flex; gap: 20px; padding: 14px 20px 0; font-size: 12px; color: var(--el-text-color-regular); }
+.chart-legend span { display: flex; align-items: center; gap: 6px; }
+.lg { display: inline-block; }
+.lg-bar { width: 10px; height: 10px; border-radius: 2px; background: #409eff; }
+.lg-line { width: 16px; height: 3px; background: #67c23a; }
+.trend-chart { width: 100%; height: 300px; padding: 4px 8px 8px; }
+
+/* 板块分布 */
+.mix-panel { padding: 20px; }
+.mix-panel .panel-sub { margin-bottom: 20px; }
+.mix-list { display: flex; flex-direction: column; gap: 20px; }
+.mix-item { cursor: pointer; }
+.mix-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 13px; }
+.mix-label { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--el-text-color-primary); }
+.mix-icon { font-size: 15px; color: var(--el-text-color-secondary); }
+.mix-count { color: var(--el-text-color-regular); }
+.mix-bar { height: 8px; background: var(--el-fill-color-light); border-radius: 4px; overflow: hidden; }
+.mix-bar-fill { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
+.fill-blue { background: #409eff; }
+.fill-indigo { background: #6366f1; }
+.fill-green { background: #67c23a; }
+
+.mix-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--el-border-color-lighter); }
+.quick-btn { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; font-size: 12px; color: var(--el-text-color-regular); background: var(--el-fill-color-light); border-radius: 6px; cursor: pointer; transition: background 0.2s; }
+.quick-btn:hover { background: var(--el-fill-color); }
+
+/* 列表 */
+.list-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.list-body { padding: 6px 20px 14px; }
+.msg-list, .notice-list { max-height: 320px; overflow-y: auto; }
+.msg-item, .notice-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; cursor: pointer; border-bottom: 1px solid var(--el-border-color-lighter); }
+.msg-item:last-child, .notice-item:last-child { border-bottom: none; }
+.msg-item:hover, .notice-item:hover { background: var(--el-fill-color-lighter); }
+.msg-main, .notice-main { min-width: 0; flex: 1; }
+.msg-top { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.msg-name { font-weight: 600; color: var(--el-text-color-primary); }
+.msg-phone { font-family: monospace; color: var(--el-text-color-regular); }
+.msg-dot { color: var(--el-text-color-placeholder); }
+.msg-job { color: var(--el-text-color-regular); }
+.msg-content { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-time { flex-shrink: 0; font-family: monospace; font-size: 12px; color: var(--el-text-color-placeholder); }
+.notice-top { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.notice-icon { color: var(--el-text-color-secondary); flex-shrink: 0; }
+.notice-title { font-weight: 500; color: var(--el-text-color-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--el-text-color-secondary); margin-top: 4px; padding-left: 24px; }
+.notice-pin { color: var(--el-color-primary); font-weight: 500; }
+.notice-status { flex-shrink: 0; font-size: 12px; color: var(--el-color-success); }
+
+/* 响应式 */
+@media (max-width: 992px) {
+  .kpi-row, .chart-row, .list-row { grid-template-columns: 1fr; }
 }
-.shortcut-text { flex: 1; min-width: 0; }
-.shortcut-title { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
-.shortcut-desc { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shortcut-arrow { color: var(--el-text-color-placeholder); font-size: 16px; transition: transform 0.2s ease; }
-.shortcut-card:hover .shortcut-arrow { transform: translateX(4px); color: var(--el-color-primary); }
 </style>
