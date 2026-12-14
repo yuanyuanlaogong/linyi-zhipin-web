@@ -222,8 +222,10 @@ function pollUnread() {
         next[sid] = 0
         continue
       }
-      // 只统计用户（senderType=1）发来的消息
-      if (Number(s.latestSenderType) !== 1 || latest <= cursor) {
+      // 只统计用户（senderType=1）发来的消息；会话 VO 缺字段时交给消息详情判断
+      const senderType = Number(s.latestSenderType)
+      const fromUser = Number.isNaN(senderType) || senderType === 1
+      if (!fromUser || latest <= cursor) {
         next[sid] = 0
         continue
       }
