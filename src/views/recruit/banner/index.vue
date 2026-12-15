@@ -34,20 +34,26 @@
     <el-dialog :title="title" v-model="open" width="680px" append-to-body>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <el-row>
-          <el-col :span="12"><el-form-item label="标题" prop="title"><el-input v-model="form.title" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="副标题"><el-input v-model="form.subtitle" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="按钮文案"><el-input v-model="form.actionLabel" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="跳转路由"><el-input v-model="form.linkRoute" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="排序值"><el-input-number v-model="form.sortOrder" :min="0" style="width:100%" /></el-form-item></el-col>
-          <el-col :span="12"><el-form-item label="状态"><el-radio-group v-model="form.status"><el-radio :value="0">启用</el-radio><el-radio :value="1">停用</el-radio></el-radio-group></el-form-item></el-col>
+          <!-- 广告标题（选填）占满整行 -->
+          <el-col :span="24"><el-form-item label="广告标题"><el-input v-model="form.title" placeholder="输入广告标题（非必填）" /></el-form-item></el-col>
+          <!-- 副标题 + 按钮文案（C 端 Banner 展示文案） -->
+          <el-col :span="12"><el-form-item label="副标题"><el-input v-model="form.subtitle" placeholder="输入副标题" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="按钮文案"><el-input v-model="form.actionLabel" placeholder="如：查看详情" /></el-form-item></el-col>
+          <!-- 排序权重 + 跳转路由 -->
+          <el-col :span="12"><el-form-item label="排序权重"><el-input-number v-model="form.sortOrder" :min="1" style="width:100%" /></el-form-item></el-col>
+          <el-col :span="12"><el-form-item label="跳转路由"><el-input v-model="form.linkRoute" placeholder="/pages/recruit/domestic" /></el-form-item></el-col>
+          <!-- 开始/结束日期 -->
           <el-col :span="12"><el-form-item label="开始日期"><el-date-picker v-model="form.startDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
           <el-col :span="12"><el-form-item label="结束日期"><el-date-picker v-model="form.endDate" type="date" value-format="YYYY-MM-DD" style="width:100%" /></el-form-item></el-col>
-          <el-col :span="24"><el-form-item label="Banner图" prop="imageFileId">
-            <el-upload :show-file-list="false" :before-upload="beforeUpload">
-              <el-button type="primary" plain icon="Upload">上传图片（场景3）</el-button>
+          <!-- 状态 -->
+          <el-col :span="12"><el-form-item label="状态"><el-radio-group v-model="form.status"><el-radio :value="0">启用</el-radio><el-radio :value="1">停用</el-radio></el-radio-group></el-form-item></el-col>
+          <!-- 素材预览占满整行 -->
+          <el-col :span="24"><el-form-item label="广告素材" prop="imageFileId">
+            <el-upload :show-file-list="false" :before-upload="beforeUpload" accept="image/*">
+              <el-button type="primary" plain icon="Upload">上传本地图片</el-button>
             </el-upload>
-            <div v-if="form.imageUrl" class="mt8"><el-image :src="form.imageUrl" style="width:160px;height:90px" fit="cover" /></div>
-            <div v-if="form.imageFileId" class="mt8 text-muted">imageFileId: {{ form.imageFileId }}</div>
+            <div v-if="form.imageUrl" class="banner-preview"><el-image :src="form.imageUrl" fit="cover" :preview-src-list="[form.imageUrl]" /></div>
+            <div v-else class="banner-preview banner-preview--empty">暂无素材预览</div>
           </el-form-item></el-col>
         </el-row>
       </el-form>
@@ -71,8 +77,8 @@ const multiple = ref(true)
 const open = ref(false)
 const title = ref('')
 const queryParams = ref({ pageNum: 1, pageSize: 10, status: undefined, keyword: undefined })
-const form = ref({ status: 0, sortOrder: 0 })
-const rules = { title: [{ required: true, message: '请输入标题', trigger: 'blur' }] }
+const form = ref({ status: 0, sortOrder: 1 })
+const rules = {}
 
 const imageOf = (row) => row.imageUrl || row.fileUrl || row.image || ''
 function getList() {
@@ -93,10 +99,10 @@ function getList() {
 function handleSelectionChange(s) { ids.value = s.map(i => i.adId); single.value = s.length !== 1; multiple.value = !s.length }
 function handleQuery() { queryParams.value.pageNum = 1; getList() }
 function resetQuery() { queryParams.value = { pageNum: 1, pageSize: 10, status: undefined, keyword: undefined }; getList() }
-function handleAdd() { form.value = { status: 0, sortOrder: 0 }; proxy.resetForm('formRef'); open.value = true; title.value = '新增首页Banner' }
+function handleAdd() { form.value = { status: 0, sortOrder: 1 }; proxy.resetForm('formRef'); open.value = true; title.value = '新增首页Banner' }
 function handleUpdate(row) {
   const adId = row?.adId || ids.value[0]
-  getAd(adId).then(res => { form.value = { status: 0, sortOrder: 0, ...(res.data || {}) }; open.value = true; title.value = '修改首页Banner' })
+  getAd(adId).then(res => { form.value = { status: 0, sortOrder: 1, ...(res.data || {}) }; open.value = true; title.value = '修改首页Banner' })
 }
 function beforeUpload(file) {
   uploadRecruitFile(file, 3).then(res => {
@@ -122,3 +128,26 @@ function handleDelete(row) {
 }
 getList()
 </script>
+
+<style scoped>
+.banner-preview {
+  margin-top: 8px;
+  width: 320px;
+  height: 150px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.banner-preview .el-image {
+  width: 100%;
+  height: 100%;
+}
+.banner-preview--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  background: var(--el-fill-color-light);
+}
+</style>

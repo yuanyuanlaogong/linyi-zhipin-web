@@ -44,7 +44,21 @@
 
 - 当前工作区分支 `linyi-zhaopin-template` 是 RuoYi-Vue3 + Element Plus 后台模板（npm/Vite），与历史 React C 端代码不同；C 端历史记录在上方章节。
 - 管理后台接口前缀：`VITE_APP_BASE_API = https://temp.diaodianbao.shop/zd/api`，dev/staging/prod 三个 env 均直连该地址；后端 CORS 已放行 localhost，响应沿用若依 `{code,msg,data}`、code=200 成功。
-- 业务 API 在 `src/api/recruit/`（job、appUser、banner、notice、splash、chat、file、dashboard）；业务页面在 `src/views/recruit/`，路由前缀 `/recruit/`，首页 `/index` 调 `/recruit/dashboard/overview`。
+- 业务 API 在 `src/api/recruit/`（job、appUser、banner、notice、splash、chat、file、dashboard、screen）；业务页面在 `src/views/recruit/`，路由前缀 `/recruit/`，首页 `/index` 调 `/recruit/dashboard/overview`。
 - 招聘文件必须先上传拿 `data.fileId` 再绑定：`/recruit/file/upload?uploadScene=`（1招聘图片、2招聘视频、3广告图片、4启动页图片）。
-- 管理端登录仍是若依账号密码 + 图形验证码链路 `/captchaImage` → `/login` → `/getInfo` → `/getRouters`；真实数据级联调需管理员账号。
+- 管理端登录仍是若依账号密码 + 图形验证码链路 `/captchaImage` → `/login` → `/getInfo` → `/getRouters`；真实数据级联调需管理员账号（admin/admin123，验证码是算式图，如 `3-0=3`）。
 - Apifox 分享文档可用 `{详情页 URL}.data` 拿结构化数据；文档对响应 VO 字段描述不完整，页面按 C 端 VO 字段与返回对象动态渲染。
+
+## 后台菜单结构（后端 sys_menu 数据库，非 git，2026-12-15 更新）
+
+- 菜单**在数据库**，通过后端 `/system/menu` 接口改库（操作脚本 `/tmp/menu_ops.py`，token 存 `/tmp/token.txt`，过期需重新登录拿新 token）。
+- 一级目录 ID：`2044`后台首页(已删)、`2000`用户管理、`2045`招工信息、`2046`在线沟通、`2047`广告位管理、`2052`公告栏管理、`1`系统管理。
+- **招聘管理（2053）已改为 M 目录**，下挂 4 个 C 子菜单，component 均 `recruit/job/index`，用 query 区分：
+  - 国内招聘 `path=domestic` query=`{"jobCategory":1}`
+  - 国外劳务 `path=overseas` query=`{"jobCategory":2}`
+  - 临时工 `path=temp` query=`{"jobCategory":3}`
+  - 审核列表 `path=audit` query=`{"status":0}`
+- **大屏管理（2059）** 挂在公告栏管理（2052）下，component=`recruit/screen/index`，path=`screen`，perms=`content:screen:list`。前端已建页面+API，但**后端 `/recruit/content/screen/*` 接口尚未实现**（大屏页列表会走 catch 降级为空）。
+- 招聘相关按钮（2009-2014）parent 仍指向 2053（目录），权限标识 recruit:job:list/add/edit/audit/offline/remove。
+- 超级管理员 roleId=1 `admin=true` 自动放行全部菜单，无需配 menuIds；普通角色 roleId=2 需手动配。
+- 前端 job 页通过 `watch(() => route.query)` 响应菜单 query 切换筛选，`routeCategory`/`routeStatus` 是 computed。
