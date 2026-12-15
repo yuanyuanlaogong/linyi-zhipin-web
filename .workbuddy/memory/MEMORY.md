@@ -54,9 +54,9 @@
 - 菜单**在数据库**，通过后端 `/system/menu` 接口改库（操作脚本 `/tmp/menu_ops.py`，token 存 `/tmp/token.txt`，过期需重新登录拿新 token）。
 - 一级目录 ID：`2044`后台首页(已删)、`2000`用户管理、`2045`招工信息、`2046`在线沟通、`2047`广告位管理、`2052`公告栏管理、`1`系统管理。
 - **招聘 4 页直接挂在招工信息（2045）下**（已去掉中间「招聘管理」目录层，2053 已删除），component 均 `recruit/job/index`，用 query 区分：
-  - 国内招聘（2055）`path=domestic` query=`{"jobCategory":1}` icon=`job`
-  - 国外劳务（2056）`path=overseas` query=`{"jobCategory":2}` icon=`international`
-  - 临时工（2057）`path=temp` query=`{"jobCategory":3}` icon=`peoples`
+  - 招聘信息列表（2055）`path=domestic` query=`{"jobCategory":1}` icon=`job`
+  - 国外劳务信息列表（2056）`path=overseas` query=`{"jobCategory":2}` icon=`international`
+  - 临时工信息列表（2057）`path=temp` query=`{"jobCategory":3}` icon=`peoples`
   - 审核列表（2058）`path=audit` query=`{"status":0}` icon=`checkbox`
 - **大屏管理（2059）** 挂在公告栏管理（2052）下，component=`recruit/screen/index`，path=`screen`，perms=`content:screen:list`。前端已建页面+API，但**后端 `/recruit/content/screen/*` 接口尚未实现**（大屏页列表会走 catch 降级为空）。
 - 招聘相关按钮（2009-2014，权限标识 recruit:job:list/add/edit/audit/offline/remove）parent 指向国内招聘（2055）。
