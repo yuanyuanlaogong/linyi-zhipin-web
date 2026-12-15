@@ -53,12 +53,13 @@
 
 - 菜单**在数据库**，通过后端 `/system/menu` 接口改库（操作脚本 `/tmp/menu_ops.py`，token 存 `/tmp/token.txt`，过期需重新登录拿新 token）。
 - 一级目录 ID：`2044`后台首页(已删)、`2000`用户管理、`2045`招工信息、`2046`在线沟通、`2047`广告位管理、`2052`公告栏管理、`1`系统管理。
-- **招聘管理（2053）已改为 M 目录**，下挂 4 个 C 子菜单，component 均 `recruit/job/index`，用 query 区分：
-  - 国内招聘 `path=domestic` query=`{"jobCategory":1}`
-  - 国外劳务 `path=overseas` query=`{"jobCategory":2}`
-  - 临时工 `path=temp` query=`{"jobCategory":3}`
-  - 审核列表 `path=audit` query=`{"status":0}`
+- **招聘 4 页直接挂在招工信息（2045）下**（已去掉中间「招聘管理」目录层，2053 已删除），component 均 `recruit/job/index`，用 query 区分：
+  - 国内招聘（2055）`path=domestic` query=`{"jobCategory":1}` icon=`job`
+  - 国外劳务（2056）`path=overseas` query=`{"jobCategory":2}` icon=`international`
+  - 临时工（2057）`path=temp` query=`{"jobCategory":3}` icon=`peoples`
+  - 审核列表（2058）`path=audit` query=`{"status":0}` icon=`checkbox`
 - **大屏管理（2059）** 挂在公告栏管理（2052）下，component=`recruit/screen/index`，path=`screen`，perms=`content:screen:list`。前端已建页面+API，但**后端 `/recruit/content/screen/*` 接口尚未实现**（大屏页列表会走 catch 降级为空）。
-- 招聘相关按钮（2009-2014）parent 仍指向 2053（目录），权限标识 recruit:job:list/add/edit/audit/offline/remove。
+- 招聘相关按钮（2009-2014，权限标识 recruit:job:list/add/edit/audit/offline/remove）parent 指向国内招聘（2055）。
+- 前端若依 SVG 图标库在 `src/assets/icons/svg/`，菜单 icon 字段必须用库内已有文件名（无 `location.svg`，勿用）。
 - 超级管理员 roleId=1 `admin=true` 自动放行全部菜单，无需配 menuIds；普通角色 roleId=2 需手动配。
 - 前端 job 页通过 `watch(() => route.query)` 响应菜单 query 切换筛选，`routeCategory`/`routeStatus` 是 computed。

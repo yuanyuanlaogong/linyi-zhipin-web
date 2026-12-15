@@ -9,6 +9,11 @@
           <el-option v-for="item in jobCategoryOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
       </el-form-item>
+      <el-form-item label="发布类型" prop="publishType">
+        <el-select v-model="queryParams.publishType" placeholder="全部" clearable style="width: 130px">
+          <el-option v-for="item in publishOptions" :key="item.value" :label="item.label" :value="item.value" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="状态" prop="status">
         <el-select v-model="queryParams.status" placeholder="全部" clearable style="width: 150px">
           <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
@@ -24,7 +29,7 @@
     </el-form>
 
     <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5"><el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button></el-col>
+      <el-col :span="1.5"><el-button type="primary" plain icon="Plus" @click="handleAdd">快捷发布招聘</el-button></el-col>
       <el-col :span="1.5"><el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate">修改</el-button></el-col>
       <el-col :span="1.5"><el-button type="warning" plain icon="Check" :disabled="single" @click="handleAudit()">审核</el-button></el-col>
       <el-col :span="1.5"><el-button type="info" plain icon="Bottom" :disabled="single" @click="handleOffline()">下架</el-button></el-col>
@@ -34,31 +39,58 @@
 
     <el-table v-loading="loading" :data="jobList" @selection-change="handleSelectionChange">
       <el-table-column type="selection" width="50" align="center" />
-      <el-table-column label="ID" prop="jobId" width="80" align="center" />
-      <el-table-column label="招聘标题" prop="jobTitle" min-width="180" show-overflow-tooltip />
-      <el-table-column label="类别" prop="jobCategory" width="90" align="center">
-        <template #default="scope">{{ labelOf(jobCategoryOptions, scope.row.jobCategory) }}</template>
+      <el-table-column label="发布类型" width="90" align="center">
+        <template #default="scope">
+          <el-tag :type="{ 1: 'info', 2: 'success', 3: 'warning' }[scope.row.publishType] || 'info'" effect="plain">{{ labelOf(publishOptions, scope.row.publishType) }}</el-tag>
+        </template>
       </el-table-column>
-      <el-table-column label="用工方" prop="employerName" width="140" show-overflow-tooltip />
-      <el-table-column label="薪资" width="140" align="center">
-        <template #default="scope">{{ salaryText(scope.row) }}</template>
+      <el-table-column label="工作内容" min-width="220" show-overflow-tooltip>
+        <template #default="scope">
+          <div class="job-cell-title">{{ scope.row.jobTitle }}</div>
+          <div class="job-cell-sub">{{ scope.row.employerName ? scope.row.employerName + ' · ' : '' }}{{ scope.row.workContent || '-' }}</div>
+        </template>
       </el-table-column>
-      <el-table-column label="结算" prop="settlementMethod" width="90" align="center">
-        <template #default="scope">{{ labelOf(settlementOptions, scope.row.settlementMethod) }}</template>
+      <el-table-column label="工作时间" width="130" show-overflow-tooltip>
+        <template #default="scope">{{ scope.row.workTime || '-' }}</template>
       </el-table-column>
-      <el-table-column label="状态" prop="status" width="100" align="center">
+      <el-table-column label="工作地点" min-width="180" show-overflow-tooltip>
+        <template #default="scope">
+          <div class="job-cell-main">{{ labelOf(regionOptions, scope.row.regionType) }} · {{ scope.row.districtName || scope.row.countryName || '-' }}</div>
+          <div class="job-cell-sub">{{ scope.row.detailAddress || scope.row.countryName || '-' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="薪酬+结薪方式" width="150" align="center">
+        <template #default="scope">
+          <div class="job-cell-main">{{ salaryText(scope.row) }}</div>
+          <div class="job-cell-settlement">{{ labelOf(settlementOptions, scope.row.settlementMethod) }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="任职要求" min-width="140" show-overflow-tooltip>
+        <template #default="scope">{{ scope.row.requirements || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="福利" min-width="130" show-overflow-tooltip>
+        <template #default="scope">{{ welfareText(scope.row.welfareCodes) || '-' }}</template>
+      </el-table-column>
+      <el-table-column label="联系方式" width="150" show-overflow-tooltip>
+        <template #default="scope">
+          <div class="job-cell-main">{{ scope.row.contactPerson || '-' }} · {{ scope.row.contactPhone || '-' }}</div>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="90" align="center">
         <template #default="scope">
           <el-tag :type="statusTagType(scope.row.status)">{{ labelOf(statusOptions, scope.row.status) }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="发布时间" prop="publishedAt" width="160" align="center">
+      <el-table-column label="发布时间" width="160" align="center">
         <template #default="scope">{{ scope.row.publishedAt || scope.row.createTime || '-' }}</template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="220" fixed="right" class-name="job-action-col">
+      <el-table-column label="操作" align="center" width="240" fixed="right" class-name="job-action-col">
         <template #default="scope">
           <div class="job-actions">
-            <el-button link type="primary" @click="handleUpdate(scope.row)">修改</el-button>
-            <el-button link type="warning" @click="handleAudit(scope.row)">审核</el-button>
+            <el-button link type="info" icon="View" @click="handleDetail(scope.row)">详情</el-button>
+            <el-button v-if="scope.row.status === 0" link type="warning" @click="handleAudit(scope.row)">审核</el-button>
+            <el-button v-if="scope.row.status === 1" link type="warning" @click="handleOffline(scope.row)">下架</el-button>
+            <el-button link type="primary" @click="handleUpdate(scope.row)">编辑</el-button>
             <el-button link type="danger" @click="handleDelete(scope.row)">删除</el-button>
           </div>
         </template>
@@ -115,6 +147,31 @@
       </template>
     </el-dialog>
 
+    <el-dialog title="招聘信息详情" v-model="detailOpen" width="720px" append-to-body>
+      <el-descriptions v-if="detailRow" :column="2" border>
+        <el-descriptions-item label="发布类型">{{ labelOf(publishOptions, detailRow.publishType) }}</el-descriptions-item>
+        <el-descriptions-item label="状态"><el-tag :type="statusTagType(detailRow.status)">{{ labelOf(statusOptions, detailRow.status) }}</el-tag></el-descriptions-item>
+        <el-descriptions-item label="招聘标题" :span="2">{{ detailRow.jobTitle }}</el-descriptions-item>
+        <el-descriptions-item label="用工方">{{ detailRow.employerName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="招聘人数">{{ detailRow.recruitCount ?? '-' }}</el-descriptions-item>
+        <el-descriptions-item label="薪酬">{{ salaryText(detailRow) }}</el-descriptions-item>
+        <el-descriptions-item label="结薪方式">{{ labelOf(settlementOptions, detailRow.settlementMethod) }}</el-descriptions-item>
+        <el-descriptions-item label="工作时间">{{ detailRow.workTime || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="工作日期">{{ detailRow.workDateText || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="工作内容" :span="2">{{ detailRow.workContent || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="任职要求" :span="2">{{ detailRow.requirements || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="岗位福利" :span="2">{{ welfareText(detailRow.welfareCodes) || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="工作地点" :span="2">{{ [detailRow.provinceName, detailRow.cityName, detailRow.districtName, detailRow.detailAddress].filter(Boolean).join(' ') || detailRow.countryName || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="合同期限">{{ detailRow.contractTerm || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="办理周期">{{ detailRow.processingCycle || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="联系人">{{ detailRow.contactPerson || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="联系电话">{{ detailRow.contactPhone || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="联系微信">{{ detailRow.contactWechat || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="其他备注" :span="2">{{ detailRow.otherNotes || '-' }}</el-descriptions-item>
+      </el-descriptions>
+      <template #footer><el-button @click="detailOpen = false">关 闭</el-button></template>
+    </el-dialog>
+
     <el-dialog title="招聘审核" v-model="auditOpen" width="460px" append-to-body>
       <el-form :model="auditForm" label-width="90px">
         <el-form-item label="审核决定">
@@ -153,13 +210,15 @@ const multiple = ref(true)
 const title = ref('')
 const open = ref(false)
 const auditOpen = ref(false)
+const detailOpen = ref(false)
+const detailRow = ref(null)
 const dateRange = ref([])
 const scopeRow = ref(null)
 // 通过路由 query 预筛：国内招聘/国外劳务/临时工/审核列表 4 个入口复用本页面
 // 后端菜单 query 传 jobCategory(1国内/2出国/3零工) 或 status(0待审核) 实现进入即筛选
 const routeCategory = computed(() => route.query.jobCategory !== undefined ? Number(route.query.jobCategory) : undefined)
 const routeStatus = computed(() => route.query.status !== undefined ? Number(route.query.status) : undefined)
-const queryParams = ref({ pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory.value, status: routeStatus.value })
+const queryParams = ref({ pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory.value, publishType: undefined, status: routeStatus.value })
 const form = ref({})
 const auditForm = ref({ jobId: undefined, decision: 'APPROVE', rejectReason: '' })
 const rules = {
@@ -187,6 +246,10 @@ const salaryText = (row) => {
   const unit = labelOf(salaryUnitOptions, row.salaryUnit)
   return `${row.salaryMin ?? 0}-${row.salaryMax ?? 0} ${unit === '不适用' ? '' : '/' + unit}`
 }
+const welfareText = (codes) => {
+  if (!Array.isArray(codes) || codes.length === 0) return ''
+  return codes.map(c => labelOf(welfareOptions, c)).filter(Boolean).join(' · ')
+}
 
 function getList() {
   loading.value = true
@@ -198,6 +261,9 @@ function getList() {
     const kw = (queryParams.value.keyword || '').trim()
     if (kw) {
       rows = rows.filter(r => [r.jobTitle, r.employerName, r.contactPerson].some(v => String(v ?? '').includes(kw)))
+    }
+    if (queryParams.value.publishType !== undefined && queryParams.value.publishType !== '') {
+      rows = rows.filter(r => r.publishType === queryParams.value.publishType)
     }
     if (queryParams.value.status !== undefined && queryParams.value.status !== '') {
       rows = rows.filter(r => r.status === queryParams.value.status)
@@ -218,7 +284,7 @@ function getList() {
 function handleQuery() { queryParams.value.pageNum = 1; getList() }
 function resetQuery() {
   dateRange.value = []
-  queryParams.value = { pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory.value, status: routeStatus.value }
+  queryParams.value = { pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory.value, publishType: undefined, status: routeStatus.value }
   getList()
 }
 function handleSelectionChange(selection) {
@@ -268,6 +334,14 @@ function submitForm() {
   })
 }
 function cancel() { open.value = false; reset() }
+function handleDetail(row) {
+  const jobId = row?.jobId || ids.value[0]
+  if (!jobId) return
+  getJob(jobId).then(res => {
+    detailRow.value = res.data || row
+    detailOpen.value = true
+  })
+}
 function handleAudit(row) {
   scopeRow.value = row || scopeRow.value
   auditForm.value = { jobId: scopeRow.value?.jobId, decision: 'APPROVE', rejectReason: '' }
@@ -324,5 +398,29 @@ getList()
 .job-actions :deep(.el-button) {
   padding: 0 6px;
   height: 24px;
+}
+.job-cell-title {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-cell-sub {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-cell-main {
+  color: var(--el-text-color-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.job-cell-settlement {
+  font-size: 12px;
+  color: var(--el-color-primary);
 }
 </style>
