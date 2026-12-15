@@ -6,7 +6,10 @@ import {
 } from '../types/recruitment';
 import { assetUrl } from '../utils/assets';
 
-/** 临沂本地区县：3 个市辖区 + 9 个县 + 2 个功能区（高新区/沂河新区） */
+/**
+ * 临沂本地区县兜底清单：3 个市辖区 + 9 个县。
+ * 实际展示以 /app/region/tree 接口返回为准，此处仅用于接口未加载时的降级。
+ */
 export const LINYI_DISTRICTS = [
   // 市辖区
   '兰山区',
@@ -22,9 +25,6 @@ export const LINYI_DISTRICTS = [
   '莒南县',
   '蒙阴县',
   '临沭县',
-  // 功能区（非行政区）：临沂高新技术产业开发区 / 省级沂河新区
-  '高新区',
-  '沂河新区',
 ];
 
 export const BENEFIT_OPTIONS = [
@@ -194,12 +194,12 @@ export const INITIAL_JOBS: JobListing[] = [
     id: 'job-temp-2',
     category: 'temporary',
     publishType: 'text',
-    title: '【临沂高新区】电子辅料贴标/折盒临时日结工',
-    companyName: '高新捷诚电子包装车间',
+    title: '【临沂河东区】电子辅料贴标/折盒临时日结工',
+    companyName: '捷诚电子包装车间',
     jobContent: '坐岗手工贴标签、折叠纸盒、核对数量装箱，工作极其干净轻便，恒温无尘车间。',
     workingHours: '08:30 - 17:30（8.5小时）',
-    location: '临沂市高新区双月园路火炬大厦北邻厂区',
-    district: '高新区',
+    location: '临沂市河东区工业园区厂区',
+    district: '河东区',
     salary: '22 元/小时（约 187 元/天）',
     settlementMethod: '日结',
     requirements: '男女不限 18 - 48 岁，细心手稳，需连续做满 3 天以上优先安排。',

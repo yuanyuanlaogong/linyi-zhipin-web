@@ -7,6 +7,7 @@ import {
   PublishType,
   SettlementMethod,
 } from '../types/recruitment';
+import type { RegionTreeNode } from './types';
 
 // ===== 招聘类别 jobCategory =====
 // 前端 FindTab -> 后端 jobCategory
@@ -117,8 +118,7 @@ export const CODE_TO_NOTICE_CATEGORY: Record<number, string> = {
 };
 
 // ===== 临沂行政区编码 =====
-// 仅收录 3 区 + 9 县；高新区、沂河新区属功能区（非国标行政区），
-// 提交时由后端行政区树动态解析其编码，避免写入自定义编码。
+// 接口 /app/region/tree 未加载时的兜底；实际区县以接口返回为准。
 export const LINYI_PROVINCE_CODE = 370000; // 山东省
 export const LINYI_CITY_CODE = 371300; // 临沂市
 export const LINYI_DISTRICT_CODES: Partial<Record<string, number>> = {
@@ -135,6 +135,21 @@ export const LINYI_DISTRICT_CODES: Partial<Record<string, number>> = {
   蒙阴县: 371328,
   临沭县: 371329,
 };
+
+/**
+ * 从 /app/region/tree 返回的行政区树中取临沂市下辖区县（名称 + 编码）。
+ * 只显示接口实际返回的区县，不再展示高新区、沂河新区等功能区。
+ */
+export function linyiDistrictsFromTree(tree: RegionTreeNode[]): {
+  name: string;
+  code: number;
+}[] {
+  const shandong = tree.find((p) => p.name === '山东省' || p.code === 370000);
+  const linyi = shandong?.children?.find(
+    (c) => c.name === '临沂市' || c.code === 371300
+  );
+  return (linyi?.children ?? []).map((d) => ({ name: d.name, code: d.code }));
+}
 
 // ===== 薪资格式化 =====
 export function formatSalary(

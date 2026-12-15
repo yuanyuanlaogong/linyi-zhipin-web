@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image as ImageIcon,
   LogOut,
@@ -10,6 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { LINYI_DISTRICTS } from '../data/seedData';
+import { fetchRegionTree } from '../api/file';
+import { linyiDistrictsFromTree } from '../api/mappings';
 import {
   FindTab,
   JobListing,
@@ -55,6 +57,20 @@ export const FindJobPage: React.FC<FindJobPageProps> = ({
   >('全部');
   const [typeFilter, setTypeFilter] = useState<'all' | PublishType>('all');
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+
+  /** 临沂区县筛选项：以 /app/region/tree 接口返回为准，未加载时用内置 12 个兜底 */
+  const [linyiDistrictNames, setLinyiDistrictNames] =
+    useState<string[]>(LINYI_DISTRICTS);
+  useEffect(() => {
+    fetchRegionTree()
+      .then((tree) => {
+        const names = linyiDistrictsFromTree(tree).map((d) => d.name);
+        if (names.length > 0) setLinyiDistrictNames(names);
+      })
+      .catch(() => {
+        // 接口失败时保留内置兜底
+      });
+  }, []);
 
   const showLinyiDistricts =
     activeTab === 'local' || activeTab === 'temporary';
@@ -205,7 +221,7 @@ export const FindJobPage: React.FC<FindJobPageProps> = ({
             className="h-10 @[720px]:h-12 px-3 rounded-xl bg-white border border-stone-200 text-xs @[720px]:text-sm font-medium text-zinc-800 shrink-0 focus:outline-none focus:border-[#1E40AF]"
           >
             <option value="全部区域">临沂全部区域</option>
-            {LINYI_DISTRICTS.map((d) => (
+            {linyiDistrictNames.map((d) => (
               <option key={d} value={d}>
                 {d}
               </option>

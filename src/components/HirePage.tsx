@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -23,6 +23,7 @@ import {
   LINYI_PROVINCE_CODE,
   LINYI_CITY_CODE,
   LINYI_DISTRICT_CODES,
+  linyiDistrictsFromTree,
 } from '../api/mappings';
 import { AppJobSubmitRequest } from '../api/types';
 import {
@@ -167,22 +168,21 @@ export const HirePage: React.FC<HirePageProps> = ({
     );
   };
 
-  /** 功能区（高新区/沂河新区）没有固定行政区编码，从后端行政区树按名称解析 */
-  const resolveLinyiDistrictCode = (name: string): number | undefined => {
-    const fixed = LINYI_DISTRICT_CODES[name];
-    if (fixed) return fixed;
-    const keywords: Record<string, string> = {
-      高新区: '高新',
-      沂河新区: '沂河',
-    };
-    const keyword = keywords[name];
-    return regionTree
-      .find((p) => p.name === '山东省')
-      ?.children?.find((c) => c.name === '临沂市')
-      ?.children?.find(
-        (d) => d.name === name || (keyword ? d.name.includes(keyword) : false)
-      )?.code;
-  };
+  /**
+   * 临沂区县列表：以 /app/region/tree 接口返回为准；
+   * 接口未加载时回退到内置 12 个区县的名称 + 国标编码。
+   */
+  const linyiDistrictOptions = useMemo(() => {
+    const fromApi = linyiDistrictsFromTree(regionTree);
+    if (fromApi.length > 0) return fromApi;
+    return LINYI_DISTRICTS.map((name) => ({
+      name,
+      code: LINYI_DISTRICT_CODES[name] ?? 0,
+    }));
+  }, [regionTree]);
+
+  const resolveLinyiDistrictCode = (name: string): number | undefined =>
+    linyiDistrictOptions.find((d) => d.name === name)?.code;
 
   // 加载行政区树（用于外地城市省市级联选择）
   React.useEffect(() => {
@@ -809,28 +809,21 @@ export const HirePage: React.FC<HirePageProps> = ({
 
               {locationScope === 'linyi' ? (
                 <div className="grid grid-cols-4 gap-1.5">
-                  {LINYI_DISTRICTS.map((d) => (
+                  {linyiDistrictOptions.map((d) => (
                     <button
-                      key={d}
+                      key={d.name}
                       type="button"
-                      title={
-                        d === '高新区'
-                          ? '临沂高新技术产业开发区（功能区）'
-                          : d === '沂河新区'
-                          ? '沂河新区（省级新区，功能区）'
-                          : undefined
-                      }
                       onClick={() => {
-                        setLinyiDistrict(d);
-                        setDetailAddress(`山东省临沂市${d}`);
+                        setLinyiDistrict(d.name);
+                        setDetailAddress(`山东省临沂市${d.name}`);
                       }}
                       className={`min-h-[40px] rounded-lg text-xs @[720px]:text-sm font-medium border transition-colors ${
-                        linyiDistrict === d
+                        linyiDistrict === d.name
                           ? 'bg-[#1E40AF] text-white border-[#1E40AF]'
                           : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
                       }`}
                     >
-                      {d}
+                      {d.name}
                     </button>
                   ))}
                 </div>
@@ -1360,28 +1353,21 @@ export const HirePage: React.FC<HirePageProps> = ({
                 工作区域
               </div>
               <div className="grid grid-cols-4 gap-1.5">
-                {LINYI_DISTRICTS.map((d) => (
+                {linyiDistrictOptions.map((d) => (
                   <button
-                    key={d}
+                    key={d.name}
                     type="button"
-                    title={
-                      d === '高新区'
-                        ? '临沂高新技术产业开发区（功能区）'
-                        : d === '沂河新区'
-                        ? '沂河新区（省级新区，功能区）'
-                        : undefined
-                    }
                     onClick={() => {
-                      setTempDistrict(d);
-                      setTempLocation(`临沂市${d}零工集合点`);
+                      setTempDistrict(d.name);
+                      setTempLocation(`临沂市${d.name}零工集合点`);
                     }}
                     className={`min-h-[40px] rounded-lg text-xs @[720px]:text-sm font-medium border transition-colors ${
-                      tempDistrict === d
+                      tempDistrict === d.name
                         ? 'bg-[#C2410C] text-white border-[#C2410C]'
                         : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'
                     }`}
                   >
-                    {d}
+                    {d.name}
                   </button>
                 ))}
               </div>
