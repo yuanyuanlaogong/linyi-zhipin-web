@@ -1,6 +1,5 @@
 import {
   AnnouncementItem,
-  BannerItem,
   BigScreenSlide,
   ChatThread,
   JobListing,
@@ -36,36 +35,6 @@ export const BENEFIT_OPTIONS = [
 ];
 
 export const SETTLEMENT_OPTIONS = ['日结', '周结', '月结', '完工结', '面议'] as const;
-
-export const INITIAL_BANNERS: BannerItem[] = [
-  {
-    id: 'banner-linyi-logistics',
-    title: '临沂商城物流园 · 企业直招专场',
-    subtitle: '兰山/河东/经开区百余家仓储物流与制造企业现场直聘，薪资透明无中介费',
-    actionLabel: '查看本地直招',
-    targetCategory: 'local',
-    imageUrl: assetUrl('/src/assets/images/banner_linyi_logistics_1796272516017.jpg'),
-    fallbackGradient: 'from-slate-800 via-slate-700 to-blue-900',
-  },
-  {
-    id: 'banner-temp-workers',
-    title: '临沂临时零工速配 · 当日上岗现结',
-    subtitle: '电商分拣、装卸搬运、商超促销与车间日结用工，完工即结不压薪',
-    actionLabel: '查看日结零工',
-    targetCategory: 'temporary',
-    imageUrl: assetUrl('/src/assets/images/banner_temp_workers_1796272516266.jpg'),
-    fallbackGradient: 'from-stone-800 via-amber-900 to-stone-900',
-  },
-  {
-    id: 'banner-overseas-labor',
-    title: '正规资质国外劳务 · 高薪技工出境直签',
-    subtitle: '涵盖新加坡、日本、德国及中东工程项目，商务部备案机构全程护航',
-    actionLabel: '浏览国外劳务',
-    targetCategory: 'overseas',
-    imageUrl: assetUrl('/src/assets/images/banner_overseas_craft_1796272515984.jpg'),
-    fallbackGradient: 'from-blue-950 via-slate-800 to-slate-900',
-  },
-];
 
 export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
   {

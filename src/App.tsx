@@ -44,7 +44,6 @@ import { adVoToBanner, noticeListVoToAnnouncement, noticeDetailVoToAnnouncement,
 import { FIND_TAB_TO_JOB_CATEGORY, FIND_TAB_TO_REGION_TYPE } from './api/mappings';
 import {
   INITIAL_ANNOUNCEMENTS,
-  INITIAL_BANNERS,
   INITIAL_BIG_SCREEN_SLIDES,
 } from './data/seedData';
 import {
@@ -136,7 +135,8 @@ export default function App() {
   useEffect(() => {
     activeThreadRef.current = activeThreadId;
   }, [activeThreadId]);
-  const [banners, setBanners] = useState<BannerItem[]>(INITIAL_BANNERS);
+  // Banner 完全由后台数据驱动，不再使用前端写死的图片
+  const [banners, setBanners] = useState<BannerItem[]>([]);
   const [announcements, setAnnouncements] =
     useState<AnnouncementItem[]>(INITIAL_ANNOUNCEMENTS);
   const [jobsLoading, setJobsLoading] = useState(false);
@@ -147,11 +147,12 @@ export default function App() {
     (async () => {
       try {
         const ads = await fetchAdList();
-        if (!cancelled && Array.isArray(ads) && ads.length > 0) {
+        // 完全按后台返回的广告展示（含空数组），不再回退到前端写死的 Banner
+        if (!cancelled && Array.isArray(ads)) {
           setBanners(ads.map(adVoToBanner));
         }
       } catch {
-        // 后端不可用时回退到本地 Banner
+        // 后端不可用时保持空数组，首页展示"暂无广告位"空态
       }
       try {
         const noticePage = await fetchNoticePage({ pageNum: 1, pageSize: 10 });

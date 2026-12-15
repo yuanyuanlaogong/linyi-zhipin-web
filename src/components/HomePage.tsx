@@ -1,9 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Briefcase,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Globe,
   MapPin,
@@ -44,15 +42,75 @@ export const HomePage: React.FC<HomePageProps> = ({
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+  const autoTimerRef = useRef<number | null>(null);
+  const dragRef = useRef<{ startX: number; dragging: boolean }>({
+    startX: 0,
+    dragging: false,
+  });
+
+  const total = banners.length;
+  const safeIndex = total === 0 ? 0 : activeSlide % total;
+  const currentBanner = banners[safeIndex];
+
+  const stopAuto = useCallback(() => {
+    if (autoTimerRef.current !== null) {
+      window.clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
+  }, []);
+
+  // 无操作时 15s 自动轮播；任何切换都会重新计时
+  const startAuto = useCallback(() => {
+    stopAuto();
+    if (total <= 1) return;
+    autoTimerRef.current = window.setTimeout(() => {
+      setActiveSlide((prev) => (prev + 1) % total);
+    }, 15000);
+  }, [stopAuto, total]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % banners.length);
-    }, 5500);
-    return () => window.clearInterval(timer);
-  }, [banners.length]);
+    startAuto();
+    return stopAuto;
+  }, [safeIndex, total, startAuto, stopAuto]);
 
-  const currentBanner = banners[activeSlide] || banners[0];
+  const goPrev = useCallback(() => {
+    if (total <= 1) return;
+    setActiveSlide((prev) => (prev - 1 + total) % total);
+  }, [total]);
+
+  const goNext = useCallback(() => {
+    if (total <= 1) return;
+    setActiveSlide((prev) => (prev + 1) % total);
+  }, [total]);
+
+  // 触摸 / 鼠标拖拽切换 Banner
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (total <= 1) return;
+    // 交互控件（跳转按钮、指示点）不触发拖拽
+    if ((e.target as HTMLElement).closest('button')) return;
+    dragRef.current = { startX: e.clientX, dragging: true };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    stopAuto();
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const { startX, dragging } = dragRef.current;
+    if (!dragging) return;
+    dragRef.current.dragging = false;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    const delta = e.clientX - startX;
+    if (Math.abs(delta) > 40) {
+      if (delta < 0) goNext();
+      else goPrev();
+    } else {
+      startAuto();
+    }
+  };
+
+  const handlePointerCancel = () => {
+    dragRef.current.dragging = false;
+    startAuto();
+  };
 
   const localCount = jobs.filter((j) => j.category === 'local').length;
   const tempCount = jobs.filter((j) => j.category === 'temporary').length;
@@ -61,96 +119,92 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="min-h-full px-4 @[720px]:px-8 py-4 @[720px]:py-7 flex flex-col justify-between gap-5 @[720px]:gap-7">
-      {/* 1. 首页 -> Banner（广告位） */}
+      {/* 1. 首页 -> Banner（广告位）：手势 / 拖拽切换 + 15s 自动轮播，数据全部来自后台 */}
       <section aria-label="广告位横幅" className="shrink-0">
-        <div className="relative rounded-2xl @[720px]:rounded-3xl overflow-hidden bg-stone-900 aspect-[16/10] @[720px]:aspect-[16/9] border border-stone-200/80 shadow-sm">
-          {!imageErrors[currentBanner.id] ? (
-            <img
-              src={currentBanner.imageUrl}
-              alt={currentBanner.title}
-              referrerPolicy="no-referrer"
-              onError={() =>
-                setImageErrors((prev) => ({ ...prev, [currentBanner.id]: true }))
-              }
-              className="w-full h-full object-cover transition-opacity duration-300"
-            />
-          ) : (
+        {total === 0 ? (
+          // 后台暂无广告：展示中性空态，不使用任何本地写死的 Banner
+          <div className="relative rounded-2xl @[720px]:rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800 via-slate-700 to-blue-900 aspect-[16/10] @[720px]:aspect-[16/9] border border-stone-200/80 shadow-sm flex flex-col items-center justify-center gap-2">
+            <Megaphone className="w-9 h-9 @[720px]:w-11 @[720px]:h-11 text-white/45" />
+            <span className="text-sm @[720px]:text-base text-white/80 font-medium">
+              暂无广告位
+            </span>
+          </div>
+        ) : (
+          <>
             <div
-              className={`w-full h-full bg-gradient-to-br ${currentBanner.fallbackGradient} flex items-center justify-center`}
+              className="relative rounded-2xl @[720px]:rounded-3xl overflow-hidden bg-stone-900 aspect-[16/10] @[720px]:aspect-[16/9] border border-stone-200/80 shadow-sm select-none cursor-grab active:cursor-grabbing touch-pan-y"
+              onPointerDown={handlePointerDown}
+              onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerCancel}
             >
-              <Briefcase className="w-12 h-12 text-white/30" />
-            </div>
-          )}
+              {!imageErrors[currentBanner.id] ? (
+                <img
+                  src={currentBanner.imageUrl}
+                  alt={currentBanner.title}
+                  referrerPolicy="no-referrer"
+                  draggable={false}
+                  onError={() =>
+                    setImageErrors((prev) => ({ ...prev, [currentBanner.id]: true }))
+                  }
+                  className="w-full h-full object-cover transition-opacity duration-300 pointer-events-none"
+                />
+              ) : (
+                <div
+                  className={`w-full h-full bg-gradient-to-br ${currentBanner.fallbackGradient} flex items-center justify-center`}
+                >
+                  <Briefcase className="w-12 h-12 text-white/30" />
+                </div>
+              )}
 
-          {/* Measured contrast scrim */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10" />
+              {/* Measured contrast scrim */}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-black/10 pointer-events-none" />
 
-          {/* Slide controls */}
-          <div className="absolute top-3 right-3 @[720px]:top-5 @[720px]:right-5 flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() =>
-                setActiveSlide((prev) => (prev - 1 + banners.length) % banners.length)
-              }
-              aria-label="上一张广告"
-              className="min-h-[40px] min-w-[40px] @[720px]:min-h-[48px] @[720px]:min-w-[48px] rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4 @[720px]:w-5 @[720px]:h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSlide((prev) => (prev + 1) % banners.length)}
-              aria-label="下一张广告"
-              className="min-h-[40px] min-w-[40px] @[720px]:min-h-[48px] @[720px]:min-w-[48px] rounded-full bg-black/45 hover:bg-black/65 text-white flex items-center justify-center backdrop-blur-sm transition-colors"
-            >
-              <ChevronRight className="w-4 h-4 @[720px]:w-5 @[720px]:h-5" />
-            </button>
-          </div>
-
-          <div className="absolute inset-x-0 bottom-0 p-4 @[720px]:p-7 flex items-end justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] @[720px]:text-sm text-white/80 font-medium mb-1">
-                广告专场 · 临沂直聘服务
+              <div className="absolute inset-x-0 bottom-0 p-4 @[720px]:p-7 flex items-end justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] @[720px]:text-sm text-white/80 font-medium mb-1">
+                    广告专场 · 临沂直聘服务
+                  </div>
+                  <h2 className="text-base @[720px]:text-2xl font-bold text-white leading-snug text-balance line-clamp-2">
+                    {currentBanner.title}
+                  </h2>
+                  <p className="text-xs @[720px]:text-base text-white/85 mt-1 line-clamp-1">
+                    {currentBanner.subtitle}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateFind(currentBanner.targetCategory)}
+                  className="shrink-0 min-h-[44px] px-4 @[720px]:px-6 py-2 @[720px]:py-3 rounded-xl bg-white text-zinc-900 font-semibold text-xs @[720px]:text-base hover:bg-stone-100 active:scale-[0.98] transition-all whitespace-nowrap flex items-center gap-1.5"
+                >
+                  <span>{currentBanner.actionLabel}</span>
+                  <ArrowRight className="w-3.5 h-3.5 @[720px]:w-4 @[720px]:h-4" />
+                </button>
               </div>
-              <h2 className="text-base @[720px]:text-2xl font-bold text-white leading-snug text-balance line-clamp-2">
-                {currentBanner.title}
-              </h2>
-              <p className="text-xs @[720px]:text-base text-white/85 mt-1 line-clamp-1">
-                {currentBanner.subtitle}
-              </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateFind(currentBanner.targetCategory)}
-              className="shrink-0 min-h-[44px] px-4 @[720px]:px-6 py-2 @[720px]:py-3 rounded-xl bg-white text-zinc-900 font-semibold text-xs @[720px]:text-base hover:bg-stone-100 active:scale-[0.98] transition-all whitespace-nowrap flex items-center gap-1.5"
-            >
-              <span>{currentBanner.actionLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5 @[720px]:w-4 @[720px]:h-4" />
-            </button>
-          </div>
-        </div>
 
-        {/* Clean pagination bar below banner */}
-        <div className="flex items-center justify-between mt-2.5 px-1">
-          <span className="text-xs @[720px]:text-sm text-stone-500">
-            精选广告位 {activeSlide + 1} / {banners.length}
-          </span>
-          <div className="flex items-center gap-2">
-            {banners.map((b, idx) => (
-              <button
-                key={b.id}
-                type="button"
-                aria-label={`切换到广告 ${idx + 1}`}
-                onClick={() => setActiveSlide(idx)}
-                className={`h-2 rounded-full transition-all ${
-                  idx === activeSlide
-                    ? 'w-6 bg-[#1E40AF]'
-                    : 'w-2 bg-stone-300 hover:bg-stone-400'
-                }`}
-              />
-            ))}
-          </div>
-        </div>
+            {/* Clean pagination bar below banner：可点击切换，也是切换后的视觉指示 */}
+            <div className="flex items-center justify-between mt-2.5 px-1">
+              <span className="text-xs @[720px]:text-sm text-stone-500 tabular-nums">
+                精选广告位 {safeIndex + 1} / {total} · 左右滑动切换
+              </span>
+              <div className="flex items-center gap-2">
+                {banners.map((b, idx) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    aria-label={`切换到广告 ${idx + 1}`}
+                    onClick={() => setActiveSlide(idx)}
+                    className={`h-2 rounded-full transition-all ${
+                      idx === safeIndex
+                        ? 'w-6 bg-[#1E40AF]'
+                        : 'w-2 bg-stone-300 hover:bg-stone-400'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </section>
 
       {/* 2. 首页 -> 功能区（我要招工 / 我找工作） */}

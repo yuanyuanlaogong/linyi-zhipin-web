@@ -23,6 +23,7 @@ import {
   AnnouncementItem,
   BannerItem,
   BigScreenSlide,
+  FindTab,
   JobListing,
 } from '../types/recruitment';
 
@@ -113,11 +114,20 @@ export function adVoToBanner(vo: AppAdVo): BannerItem {
     title: vo.title,
     subtitle: vo.subtitle,
     actionLabel: vo.actionLabel,
-    // linkRoute 可能是路由或分类标识，这里默认本地
-    targetCategory: 'local',
+    // 按后台 linkRoute 映射到求职分类，无法识别时回退本地招聘
+    targetCategory: parseBannerTarget(vo.linkRoute),
     imageUrl: vo.imageUrl,
     fallbackGradient: 'from-slate-800 via-slate-700 to-blue-900',
   };
+}
+
+/** 把后台广告跳转标识解析为前端求职分类 */
+function parseBannerTarget(linkRoute: string | undefined): FindTab {
+  const route = (linkRoute ?? '').toLowerCase();
+  if (/temporar|零工|临时|day|daily/.test(route)) return 'temporary';
+  if (/oversea|abroad|国外|出境|海外|global/.test(route)) return 'overseas';
+  if (/out.?of.?town|外地|other.?city/.test(route)) return 'out_of_town';
+  return 'local';
 }
 
 /** 后端 AppSplashVo -> 前端启动页数据（预留） */
