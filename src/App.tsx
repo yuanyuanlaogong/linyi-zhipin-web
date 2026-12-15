@@ -1026,8 +1026,6 @@ export default function App() {
                       {selectedNotice.category}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>{selectedNotice.department}</span>
-                    <span aria-hidden="true">·</span>
                     <span className="tabular-nums">{selectedNotice.publishedAt}</span>
                   </div>
                   <h3 className="text-base @[720px]:text-2xl font-bold text-zinc-900 leading-snug">

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Briefcase,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Globe,
   MapPin,
@@ -41,7 +43,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   onOpenBigScreen,
 }) => {
   const [activeSlide, setActiveSlide] = useState(0);
+  const [noticePage, setNoticePage] = useState(0);
   const [imageErrors, setImageErrors] = useState<Record<string, boolean>>({});
+
+  // 公告数据刷新后回到第一页
+  useEffect(() => {
+    setNoticePage(0);
+  }, [announcements]);
   const autoTimerRef = useRef<number | null>(null);
   const dragRef = useRef<{ startX: number; dragging: boolean }>({
     startX: 0,
@@ -51,6 +59,18 @@ export const HomePage: React.FC<HomePageProps> = ({
   const total = banners.length;
   const safeIndex = total === 0 ? 0 : activeSlide % total;
   const currentBanner = banners[safeIndex];
+
+  // 公告栏每屏固定 3 条，用翻页代替卡片内滚动条
+  const NOTICE_PAGE_SIZE = 3;
+  const noticeTotalPages = Math.max(
+    1,
+    Math.ceil(announcements.length / NOTICE_PAGE_SIZE)
+  );
+  const safeNoticePage = Math.min(noticePage, noticeTotalPages - 1);
+  const visibleNotices = announcements.slice(
+    safeNoticePage * NOTICE_PAGE_SIZE,
+    (safeNoticePage + 1) * NOTICE_PAGE_SIZE
+  );
 
   const stopAuto = useCallback(() => {
     if (autoTimerRef.current !== null) {
@@ -184,9 +204,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
             {/* Clean pagination bar below banner：可点击切换，也是切换后的视觉指示 */}
             <div className="flex items-center justify-between mt-2.5 px-1">
-              <span className="text-xs @[720px]:text-sm text-stone-500 tabular-nums">
-                精选广告位 {safeIndex + 1} / {total} · 左右滑动切换
-              </span>
               <div className="flex items-center gap-2">
                 {banners.map((b, idx) => (
                   <button
@@ -237,7 +254,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 我要招工
               </div>
               <p className="text-xs @[720px]:text-base text-blue-100 leading-relaxed">
-                快捷发布招聘 · 国外劳务 · 临沂临时工
+                快捷发布招聘 · 国外劳务 · 临时工
               </p>
               <div className="pt-1 text-[11px] @[720px]:text-sm text-white/85 font-medium">
                 支持文案 / 图片 / 视频直发
@@ -263,7 +280,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 我找工作
               </div>
               <p className="text-xs @[720px]:text-base text-stone-600 leading-relaxed">
-                本地招聘 · 外地 · 国外劳务 · 临时工
+                本地招聘 · 外地招聘 · 国外劳务 · 临时工
               </p>
               <div className="pt-1 text-[11px] @[720px]:text-sm text-[#C2410C] font-semibold tabular-nums">
                 当前在招 {jobs.length} 个岗位
@@ -295,7 +312,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           >
             <Clock className="w-4 h-4 @[720px]:w-5 @[720px]:h-5 text-[#C2410C]" />
             <span className="text-xs @[720px]:text-sm font-semibold text-zinc-800 whitespace-nowrap">
-              临沂临时工
+              临时工
             </span>
             <span className="text-[11px] @[720px]:text-xs text-stone-500 tabular-nums">
               {tempCount}条
@@ -332,8 +349,8 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
       </section>
 
-      {/* 3. 首页 -> 公告栏（自动延展填充下方空间，避免底部空旷） */}
-      <section aria-label="公告栏" className="flex-1 flex flex-col">
+      {/* 3. 首页 -> 公告栏（固定紧凑高度，不随屏幕自动延展） */}
+      <section aria-label="公告栏" className="shrink-0 flex flex-col">
         <div className="flex items-center justify-between mb-3 @[720px]:mb-4">
           <div className="flex items-center gap-2">
             <Megaphone className="w-4 h-4 @[720px]:w-5 @[720px]:h-5 text-[#C2410C]" />
@@ -341,39 +358,76 @@ export const HomePage: React.FC<HomePageProps> = ({
               公告栏
             </h2>
           </div>
-          <span className="text-xs @[720px]:text-sm text-stone-500">
-            最新用工规范与防骗提醒
-          </span>
+          {announcements.length > 0 && (
+            <span className="text-xs @[720px]:text-sm text-stone-500 tabular-nums">
+              {safeNoticePage + 1} / {noticeTotalPages} 页
+            </span>
+          )}
         </div>
 
-        <div className="flex-1 rounded-2xl @[720px]:rounded-3xl bg-white border border-stone-200 divide-y divide-stone-100 overflow-hidden flex flex-col justify-between">
-          {announcements.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onSelectNotice(item)}
-              className="flex-1 w-full text-left px-4 py-4 @[720px]:px-6 @[720px]:py-6 hover:bg-stone-50 transition-colors flex items-center justify-between gap-3"
-            >
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex items-center gap-2 text-xs @[720px]:text-sm text-stone-500">
-                  <span className="font-semibold text-[#C2410C]">
-                    {item.category}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{item.department}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{item.publishedAt}</span>
+        <div className="rounded-2xl @[720px]:rounded-3xl bg-white border border-stone-200 divide-y divide-stone-100 overflow-hidden">
+          {visibleNotices.length === 0 ? (
+            <div className="min-h-[112px] flex flex-col items-center justify-center gap-1.5 text-stone-400">
+              <Megaphone className="w-6 h-6" />
+              <span className="text-xs @[720px]:text-sm">暂无公告</span>
+            </div>
+          ) : (
+            visibleNotices.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectNotice(item)}
+                className="w-full text-left px-4 py-3 @[720px]:px-6 @[720px]:py-4 hover:bg-stone-50 transition-colors flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center gap-2 text-xs @[720px]:text-sm text-stone-500">
+                    <span className="font-semibold text-[#C2410C]">
+                      {item.category}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{item.publishedAt}</span>
+                  </div>
+                  <div className="text-sm @[720px]:text-lg font-semibold text-zinc-900 line-clamp-1">
+                    {item.title}
+                  </div>
+                  <p className="text-xs @[720px]:text-base text-stone-600 line-clamp-1 leading-relaxed">
+                    {item.summary}
+                  </p>
                 </div>
-                <div className="text-sm @[720px]:text-lg font-semibold text-zinc-900 line-clamp-1">
-                  {item.title}
-                </div>
-                <p className="text-xs @[720px]:text-base text-stone-600 line-clamp-2 leading-relaxed">
-                  {item.summary}
-                </p>
+                <ChevronRight className="w-4 h-4 @[720px]:w-5 @[720px]:h-5 text-stone-400 shrink-0" />
+              </button>
+            ))
+          )}
+
+          {noticeTotalPages > 1 && (
+            <div className="flex items-center justify-between px-4 py-2 @[720px]:px-6 @[720px]:py-2.5 bg-stone-50/70 text-xs @[720px]:text-sm">
+              <span className="text-stone-500 tabular-nums">
+                共 {announcements.length} 条公告
+              </span>
+              <div className="flex items-center gap-4">
+                <button
+                  type="button"
+                  disabled={safeNoticePage === 0}
+                  onClick={() => setNoticePage((p) => Math.max(0, p - 1))}
+                  className="inline-flex items-center gap-0.5 text-stone-600 hover:text-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                  上一页
+                </button>
+                <button
+                  type="button"
+                  disabled={safeNoticePage >= noticeTotalPages - 1}
+                  onClick={() =>
+                    setNoticePage((p) => Math.min(noticeTotalPages - 1, p + 1))
+                  }
+                  className="inline-flex items-center gap-0.5 text-stone-600 hover:text-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >
+                  下一页
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <ChevronRight className="w-4 h-4 @[720px]:w-5 @[720px]:h-5 text-stone-400 shrink-0" />
-            </button>
-          ))}
+            </div>
+          )}
         </div>
       </section>
 

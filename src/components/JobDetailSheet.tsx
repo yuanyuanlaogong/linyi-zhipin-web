@@ -43,14 +43,12 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end justify-center"
+      className="absolute inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-5 @[720px]:p-10"
       role="dialog"
       aria-modal="true"
       aria-label="岗位详情"
     >
-      <div className="w-full bg-white rounded-t-3xl max-h-[90%] flex flex-col shadow-2xl">
-        <div className="w-10 h-1.5 bg-stone-300 rounded-full mx-auto mt-3 mb-1 shrink-0" />
-
+      <div className="w-full max-w-[92%] @[720px]:max-w-[820px] bg-white rounded-2xl @[720px]:rounded-3xl max-h-[76%] flex flex-col shadow-2xl border border-stone-200/80 overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3 @[720px]:px-8 @[720px]:py-5 border-b border-stone-100 flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">

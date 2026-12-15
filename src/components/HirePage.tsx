@@ -12,7 +12,6 @@ import {
   Video,
 } from 'lucide-react';
 import { ScanUploadModal } from './ScanUploadModal';
-import { assetUrl } from '../utils/assets';
 import { submitJob } from '../api/job';
 import { uploadFile, fetchRegionTree } from '../api/file';
 import { RegionTreeNode } from '../api/types';
@@ -47,21 +46,6 @@ interface HirePageProps {
   onPublishSuccess: (tab: FindTab) => void;
   onViewPublishedJob: (job: JobListing, targetFindTab: FindTab) => void;
 }
-
-const SAMPLE_IMAGES = [
-  {
-    label: '机械装配车间',
-    url: assetUrl('/src/assets/images/job_workshop_preview_1796272517031.jpg'),
-  },
-  {
-    label: '临沂物流园区',
-    url: assetUrl('/src/assets/images/banner_linyi_logistics_1796272516017.jpg'),
-  },
-  {
-    label: '仓储分拣现场',
-    url: assetUrl('/src/assets/images/banner_temp_workers_1796272516266.jpg'),
-  },
-];
 
 const COPY_TEMPLATES = [
   {
@@ -111,7 +95,7 @@ export const HirePage: React.FC<HirePageProps> = ({
   const [title, setTitle] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [jobContent, setJobContent] = useState('');
-  const [workingHours, setWorkingHours] = useState('08:00 - 18:00（长白班，月休4天）');
+  const [workingHours, setWorkingHours] = useState('');
   const [locationScope, setLocationScope] = useState<'linyi' | 'other'>('linyi');
   const [linyiDistrict, setLinyiDistrict] = useState('兰山区');
   const [otherCity, setOtherCity] = useState('');
@@ -121,18 +105,18 @@ export const HirePage: React.FC<HirePageProps> = ({
   const [otherProvinceCode, setOtherProvinceCode] = useState<number>();
   const [otherCityCode, setOtherCityCode] = useState<number>();
   const [otherDistrictCode, setOtherDistrictCode] = useState<number>();
-  const [detailAddress, setDetailAddress] = useState('临沂市兰山区双岭路物流园');
-  const [salaryNum, setSalaryNum] = useState('6500 - 8000');
+  const [detailAddress, setDetailAddress] = useState('');
+  const [salaryNum, setSalaryNum] = useState('');
   const [salaryUnit, setSalaryUnit] = useState<'元/月' | '元/天' | '元/小时' | '计件'>('元/月');
   const [settlementMethod, setSettlementMethod] = useState<SettlementMethod>('月结');
-  const [requirements, setRequirements] = useState('18 - 50 岁，身体健康，吃苦耐劳，有相关经验优先。');
+  const [requirements, setRequirements] = useState('');
   const [otherNotes, setOtherNotes] = useState('');
-  const [selectedBenefits, setSelectedBenefits] = useState<string[]>(['包吃', '包住', '按时发薪']);
+  const [selectedBenefits, setSelectedBenefits] = useState<string[]>([]);
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactWechat, setContactWechat] = useState('');
   const [hidePhonePartial, setHidePhonePartial] = useState(true);
-  const [mediaImage, setMediaImage] = useState(SAMPLE_IMAGES[0].url);
+  const [mediaImage, setMediaImage] = useState('');
   const [mediaVideoUrl, setMediaVideoUrl] = useState('');
   const [mediaCaption, setMediaCaption] = useState('');
   const [mediaFileToken, setMediaFileToken] = useState<string | undefined>();
@@ -143,29 +127,27 @@ export const HirePage: React.FC<HirePageProps> = ({
   const [overseasTitle, setOverseasTitle] = useState('');
   const [overseasCompany, setOverseasCompany] = useState('');
   const [overseasContent, setOverseasContent] = useState('');
-  const [overseasSalary, setOverseasSalary] = useState('15000 - 22000');
+  const [overseasSalary, setOverseasSalary] = useState('');
   const [overseasSettlement, setOverseasSettlement] = useState<SettlementMethod>('月结');
-  const [overseasContract, setOverseasContract] = useState('2年（可续签）');
-  const [overseasCycle, setOverseasCycle] = useState('3 - 5 周出境');
-  const [overseasRequirements, setOverseasRequirements] = useState('20 - 45 岁，无犯罪记录，体检合格，有对应工种实操经验。');
-  const [overseasNotes, setOverseasNotes] = useState('正规工作签证，雇主提供住宿及医疗工伤保险。');
-  const [overseasChatEnabled, setOverseasChatEnabled] = useState(true);
+  const [overseasContract, setOverseasContract] = useState('');
+  const [overseasCycle, setOverseasCycle] = useState('');
+  const [overseasRequirements, setOverseasRequirements] = useState('');
+  const [overseasNotes, setOverseasNotes] = useState('');
   const [overseasContactName, setOverseasContactName] = useState('');
   const [overseasContactPhone, setOverseasContactPhone] = useState('');
 
   // 3. 临时工（默认临沂） state
   const [tempTitle, setTempTitle] = useState('');
   const [tempCompany, setTempCompany] = useState('');
-  const [tempHeadcount, setTempHeadcount] = useState(12);
-  const [tempWorkDate, setTempWorkDate] = useState('今日即刻上岗 / 明天 08:00');
-  const [tempHours, setTempHours] = useState('08:30 - 18:00（中间休息1小时）');
+  const [tempHeadcount, setTempHeadcount] = useState('');
+  const [tempWorkDate, setTempWorkDate] = useState('');
+  const [tempHours, setTempHours] = useState('');
   const [tempDistrict, setTempDistrict] = useState('兰山区');
-  const [tempLocation, setTempLocation] = useState('临沂市兰山区双岭路临沂零工市场集合');
-  const [tempWage, setTempWage] = useState('220 元/天');
+  const [tempLocation, setTempLocation] = useState('');
+  const [tempWage, setTempWage] = useState('');
   const [tempSettlement, setTempSettlement] = useState<SettlementMethod>('日结');
   const [tempContent, setTempContent] = useState('');
-  const [tempRequirements, setTempRequirements] = useState('18 - 55 岁，身体健康，带身份证原件登记，下班现场结算。');
-  const [tempChatEnabled, setTempChatEnabled] = useState(true);
+  const [tempRequirements, setTempRequirements] = useState('');
   const [tempContactName, setTempContactName] = useState('');
   const [tempContactPhone, setTempContactPhone] = useState('');
 
@@ -183,6 +165,23 @@ export const HirePage: React.FC<HirePageProps> = ({
         ? prev.filter((b) => b !== benefit)
         : [...prev, benefit]
     );
+  };
+
+  /** 功能区（高新区/沂河新区）没有固定行政区编码，从后端行政区树按名称解析 */
+  const resolveLinyiDistrictCode = (name: string): number | undefined => {
+    const fixed = LINYI_DISTRICT_CODES[name];
+    if (fixed) return fixed;
+    const keywords: Record<string, string> = {
+      高新区: '高新',
+      沂河新区: '沂河',
+    };
+    const keyword = keywords[name];
+    return regionTree
+      .find((p) => p.name === '山东省')
+      ?.children?.find((c) => c.name === '临沂市')
+      ?.children?.find(
+        (d) => d.name === name || (keyword ? d.name.includes(keyword) : false)
+      )?.code;
   };
 
   // 加载行政区树（用于外地城市省市级联选择）
@@ -277,10 +276,9 @@ export const HirePage: React.FC<HirePageProps> = ({
         .map((b) => WELFARE_LABEL_TO_CODE[b] ?? 0)
         .filter((c) => c > 0),
       detailAddress:
-        detailAddress.trim() ||
-        (locationScope === 'linyi'
-          ? `山东省临沂市${linyiDistrict}`
-          : otherCity.trim()),
+        locationScope === 'linyi'
+          ? detailAddress.trim() || `山东省临沂市${linyiDistrict}`
+          : otherCity.trim(),
       provinceCode:
         locationScope === 'linyi'
           ? LINYI_PROVINCE_CODE
@@ -289,7 +287,7 @@ export const HirePage: React.FC<HirePageProps> = ({
         locationScope === 'linyi' ? LINYI_CITY_CODE : otherCityCode,
       districtCode:
         locationScope === 'linyi'
-          ? LINYI_DISTRICT_CODES[linyiDistrict]
+          ? resolveLinyiDistrictCode(linyiDistrict)
           : otherDistrictCode,
       mediaCaption:
         publishType !== 'text' ? mediaCaption.trim() || '工作现场环境展示' : undefined,
@@ -394,7 +392,7 @@ export const HirePage: React.FC<HirePageProps> = ({
         requirements: overseasRequirements.trim(),
         otherNotes: overseasNotes.trim(),
         benefits: ['包住', '交社保', '按时发薪'],
-        onlineChatEnabled: overseasChatEnabled,
+        onlineChatEnabled: true,
         contactName: overseasContactName.trim(),
         contactPhone: overseasContactPhone.trim(),
         postedAt: '等待审核',
@@ -421,13 +419,24 @@ export const HirePage: React.FC<HirePageProps> = ({
       !tempContactName.trim() ||
       !/^1[3-9]\d{9}$/.test(tempContactPhone.trim())
     ) {
-      setFormError('请填写带队联系人及有效的 11 位手机号码');
+      setFormError('请填写联系人姓名及有效的 11 位手机号码');
+      return;
+    }
+
+    if (
+      tempHeadcount.trim() &&
+      (!/^\d+$/.test(tempHeadcount.trim()) ||
+        Number(tempHeadcount) < 1 ||
+        Number(tempHeadcount) > 200)
+    ) {
+      setFormError('人数请填写 1 - 200 之间的数字');
       return;
     }
 
     const wageRange = parseSalaryRange(tempWage);
+    const headcount = Number(tempHeadcount) || 1;
     const req: AppJobSubmitRequest = {
-      jobTitle: `【急招${tempHeadcount}人】${tempTitle.trim()}`,
+      jobTitle: `【急招${headcount}人】${tempTitle.trim()}`,
       jobCategory: 3,
       regionType: 1, // 临时工为临沂本地
       publishType: 1,
@@ -443,12 +452,12 @@ export const HirePage: React.FC<HirePageProps> = ({
       requirements: tempRequirements.trim(),
       otherNotes: `${tempWorkDate}；严格按约定工价现结，请携带身份证原件报到。`,
       welfareCodes: [7],
-      recruitCount: tempHeadcount,
+      recruitCount: headcount,
       workDateText: tempWorkDate,
       detailAddress: tempLocation.trim() || `临沂市${tempDistrict}`,
       provinceCode: LINYI_PROVINCE_CODE,
       cityCode: LINYI_CITY_CODE,
-      districtCode: LINYI_DISTRICT_CODES[tempDistrict],
+      districtCode: resolveLinyiDistrictCode(tempDistrict),
     };
 
     setSubmitting(true);
@@ -469,10 +478,10 @@ export const HirePage: React.FC<HirePageProps> = ({
         requirements: req.requirements,
         otherNotes: req.otherNotes ?? '',
         benefits: ['按时发薪'],
-        onlineChatEnabled: tempChatEnabled,
+        onlineChatEnabled: true,
         contactName: req.contactPerson,
         contactPhone: req.contactPhone,
-        headcount: tempHeadcount,
+        headcount,
         workDate: tempWorkDate,
         postedAt: '等待审核',
       };
@@ -556,7 +565,7 @@ export const HirePage: React.FC<HirePageProps> = ({
                 1. 发布类型
               </label>
               <span className="text-xs @[720px]:text-sm text-stone-500">
-                支持文案、图片或现场视频
+                支持文案、图片或视频介绍
               </span>
             </div>
 
@@ -615,36 +624,8 @@ export const HirePage: React.FC<HirePageProps> = ({
 
             {publishType === 'image' && (
               <div className="space-y-3 pt-1">
-                <div className="grid grid-cols-3 gap-2">
-                  {SAMPLE_IMAGES.map((img) => (
-                    <button
-                      key={img.url}
-                      type="button"
-                      onClick={() => {
-                        setMediaImage(img.url);
-                        setMediaCaption(img.label);
-                      }}
-                      className={`rounded-xl overflow-hidden border-2 transition-all text-left ${
-                        mediaImage === img.url
-                          ? 'border-[#1E40AF]'
-                          : 'border-transparent opacity-80 hover:opacity-100'
-                      }`}
-                    >
-                      <img
-                        src={img.url}
-                        alt={img.label}
-                        referrerPolicy="no-referrer"
-                        className="w-full aspect-[4/3] object-cover"
-                      />
-                      <div className="text-[11px] @[720px]:text-xs font-medium text-zinc-700 px-1.5 py-1 bg-stone-50 truncate">
-                        {img.label}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {/* 当前已选/已上传图片预览（当非预设缩略图时） */}
-                {mediaImage && !SAMPLE_IMAGES.some((s) => s.url === mediaImage) && (
+                {/* 无默认示例图，仅展示用户本地/扫码上传的图片 */}
+                {mediaImage && (
                   <div className="rounded-xl overflow-hidden border border-[#1E40AF]/40 bg-stone-50">
                     <img
                       src={mediaImage}
@@ -828,10 +809,17 @@ export const HirePage: React.FC<HirePageProps> = ({
 
               {locationScope === 'linyi' ? (
                 <div className="grid grid-cols-4 gap-1.5">
-                  {LINYI_DISTRICTS.slice(0, 8).map((d) => (
+                  {LINYI_DISTRICTS.map((d) => (
                     <button
                       key={d}
                       type="button"
+                      title={
+                        d === '高新区'
+                          ? '临沂高新技术产业开发区（功能区）'
+                          : d === '沂河新区'
+                          ? '沂河新区（省级新区，功能区）'
+                          : undefined
+                      }
                       onClick={() => {
                         setLinyiDistrict(d);
                         setDetailAddress(`山东省临沂市${d}`);
@@ -937,16 +925,19 @@ export const HirePage: React.FC<HirePageProps> = ({
                 </div>
               )}
 
-              <div className="relative">
-                <MapPin className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={detailAddress}
-                  onChange={(e) => setDetailAddress(e.target.value)}
-                  placeholder="详细工业园、街道门牌或导航定位点"
-                  className="w-full h-11 @[720px]:h-13 pl-10 pr-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
-                />
-              </div>
+              {/* 外地城市时隐藏临沂详细地址输入框，位置信息以上方城市输入为准 */}
+              {locationScope === 'linyi' && (
+                <div className="relative">
+                  <MapPin className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={detailAddress}
+                    onChange={(e) => setDetailAddress(e.target.value)}
+                    placeholder="详细工业园、街道门牌或导航定位点"
+                    className="w-full h-11 @[720px]:h-13 pl-10 pr-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="pt-3 border-t border-stone-100 space-y-3">
@@ -1175,6 +1166,7 @@ export const HirePage: React.FC<HirePageProps> = ({
                   type="text"
                   value={overseasContract}
                   onChange={(e) => setOverseasContract(e.target.value)}
+                  placeholder="如：2年（可续签）"
                   className="w-full h-11 @[720px]:h-13 px-3 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
                 />
               </div>
@@ -1186,6 +1178,7 @@ export const HirePage: React.FC<HirePageProps> = ({
                   type="text"
                   value={overseasCycle}
                   onChange={(e) => setOverseasCycle(e.target.value)}
+                  placeholder="如：3 - 5 周出境"
                   className="w-full h-11 @[720px]:h-13 px-3 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
                 />
               </div>
@@ -1230,33 +1223,12 @@ export const HirePage: React.FC<HirePageProps> = ({
               className="w-full p-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
             />
 
-            <div className="flex items-center justify-between py-2 border-t border-stone-100">
-              <span className="text-xs @[720px]:text-base font-semibold text-zinc-900">
-                开启在线沟通咨询
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={overseasChatEnabled}
-                onClick={() => setOverseasChatEnabled((v) => !v)}
-                className={`w-13 h-7 rounded-full transition-colors p-0.5 ${
-                  overseasChatEnabled ? 'bg-[#1E40AF]' : 'bg-stone-300'
-                }`}
-              >
-                <div
-                  className={`w-6 h-6 rounded-full bg-white shadow transition-transform ${
-                    overseasChatEnabled ? 'translate-x-6' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
             <div className="grid grid-cols-2 gap-2.5">
               <input
                 type="text"
                 value={overseasContactName}
                 onChange={(e) => setOverseasContactName(e.target.value)}
-                placeholder="国际部顾问姓名"
+                placeholder="联系人姓名"
                 className="h-12 @[720px]:h-14 px-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#1E40AF]"
               />
               <input
@@ -1320,7 +1292,7 @@ export const HirePage: React.FC<HirePageProps> = ({
                 <Clock className="w-5 h-5 text-[#C2410C]" />
                 <div>
                   <h3 className="text-sm @[720px]:text-lg font-bold text-zinc-900">
-                    临沂临时工急招快速发布
+                    临时工急招快速发布
                   </h3>
                   <p className="text-xs @[720px]:text-sm text-stone-500">
                     默认定位临沂各区县零工集散地，支持日结 / 完工现结
@@ -1354,11 +1326,11 @@ export const HirePage: React.FC<HirePageProps> = ({
               />
               <div className="col-span-4 relative">
                 <input
-                  type="number"
-                  min={1}
-                  max={200}
+                  type="text"
+                  inputMode="numeric"
                   value={tempHeadcount}
-                  onChange={(e) => setTempHeadcount(Number(e.target.value) || 1)}
+                  onChange={(e) => setTempHeadcount(e.target.value)}
+                  placeholder="人数"
                   className="w-full h-12 @[720px]:h-14 pl-3 pr-8 rounded-xl border border-stone-200 text-sm @[720px]:text-base font-semibold tabular-nums focus:outline-none focus:border-[#C2410C]"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-stone-500">
@@ -1385,13 +1357,20 @@ export const HirePage: React.FC<HirePageProps> = ({
 
             <div className="space-y-2">
               <div className="text-xs @[720px]:text-sm font-semibold text-zinc-700">
-                工作区域（默认临沂）
+                工作区域
               </div>
               <div className="grid grid-cols-4 gap-1.5">
-                {LINYI_DISTRICTS.slice(0, 8).map((d) => (
+                {LINYI_DISTRICTS.map((d) => (
                   <button
                     key={d}
                     type="button"
+                    title={
+                      d === '高新区'
+                        ? '临沂高新技术产业开发区（功能区）'
+                        : d === '沂河新区'
+                        ? '沂河新区（省级新区，功能区）'
+                        : undefined
+                    }
                     onClick={() => {
                       setTempDistrict(d);
                       setTempLocation(`临沂市${d}零工集合点`);
@@ -1461,33 +1440,12 @@ export const HirePage: React.FC<HirePageProps> = ({
               className="w-full p-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#C2410C]"
             />
 
-            <div className="flex items-center justify-between py-2 border-t border-stone-100">
-              <span className="text-xs @[720px]:text-base font-semibold text-zinc-900">
-                开启在线沟通报名
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={tempChatEnabled}
-                onClick={() => setTempChatEnabled((v) => !v)}
-                className={`w-13 h-7 rounded-full transition-colors p-0.5 ${
-                  tempChatEnabled ? 'bg-[#C2410C]' : 'bg-stone-300'
-                }`}
-              >
-                <div
-                  className={`w-6 h-6 rounded-full bg-white shadow transition-transform ${
-                    tempChatEnabled ? 'translate-x-6' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
             <div className="grid grid-cols-2 gap-2.5">
               <input
                 type="text"
                 value={tempContactName}
                 onChange={(e) => setTempContactName(e.target.value)}
-                placeholder="带队联系人（如：陈班长）"
+                placeholder="联系人姓名（如：陈班长）"
                 className="h-12 @[720px]:h-14 px-3.5 rounded-xl border border-stone-200 text-xs @[720px]:text-base focus:outline-none focus:border-[#C2410C]"
               />
               <input
@@ -1504,7 +1462,7 @@ export const HirePage: React.FC<HirePageProps> = ({
               disabled={submitting}
               className="w-full h-13 @[720px]:h-16 rounded-2xl bg-[#C2410C] hover:bg-[#9A3412] disabled:bg-[#C2410C]/60 text-white font-bold text-sm @[720px]:text-xl transition-all"
             >
-              {submitting ? '发布中...' : '立即发布临沂临时工'}
+              {submitting ? '发布中...' : '立即发布临时工'}
             </button>
           </form>
 
@@ -1513,7 +1471,7 @@ export const HirePage: React.FC<HirePageProps> = ({
             <div className="flex items-center justify-between">
               <h4 className="text-sm @[720px]:text-lg font-bold text-zinc-900 flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#C2410C]" />
-                <span>当前临沂临时工招工池 ({activeTempJobs.length})</span>
+                <span>当前临时工招工池 ({activeTempJobs.length})</span>
               </h4>
             </div>
             <div className="rounded-2xl bg-white border border-stone-200 divide-y divide-stone-100">

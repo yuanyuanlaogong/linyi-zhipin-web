@@ -117,9 +117,11 @@ export const CODE_TO_NOTICE_CATEGORY: Record<number, string> = {
 };
 
 // ===== 临沂行政区编码 =====
+// 仅收录 3 区 + 9 县；高新区、沂河新区属功能区（非国标行政区），
+// 提交时由后端行政区树动态解析其编码，避免写入自定义编码。
 export const LINYI_PROVINCE_CODE = 370000; // 山东省
 export const LINYI_CITY_CODE = 371300; // 临沂市
-export const LINYI_DISTRICT_CODES: Record<string, number> = {
+export const LINYI_DISTRICT_CODES: Partial<Record<string, number>> = {
   兰山区: 371302,
   罗庄区: 371311,
   河东区: 371312,

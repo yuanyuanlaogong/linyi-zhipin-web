@@ -305,9 +305,11 @@ export const FindJobPage: React.FC<FindJobPageProps> = ({
 
                 {/* Unboxed metadata row with middot separators */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs @[720px]:text-sm text-stone-500">
-                  <span className="font-medium text-zinc-700">
+                  <span>
                     {job.category === 'local' || job.category === 'temporary'
                       ? `临沂 · ${job.district}`
+                      : job.category === 'overseas'
+                      ? `${job.country || job.district || '—'}`
                       : job.district}
                   </span>
                   <span aria-hidden="true">·</span>

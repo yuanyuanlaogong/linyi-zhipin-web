@@ -40,7 +40,13 @@ export function jobListVoToJobListing(vo: AppJobListVo): JobListing {
     jobContent: '', // 列表接口不含正文，详情需单独拉取
     workingHours: '', // 列表接口不含
     location: vo.detailAddress,
-    district: vo.districtName || vo.cityName || vo.provinceName || '',
+    // 外地招聘展示完整「省 · 市 · 区」，本地/临时工仍只显示区县
+    district:
+      vo.regionType === 2
+        ? [vo.provinceName, vo.cityName, vo.districtName]
+            .filter((name, idx, arr) => name && arr.indexOf(name) === idx)
+            .join(' · ')
+        : vo.districtName || vo.cityName || vo.provinceName || '',
     salary: formatSalary(vo.salaryMin, vo.salaryMax, vo.salaryUnit),
     settlementMethod: CODE_TO_SETTLEMENT[vo.settlementMethod] ?? '面议',
     requirements: '',
@@ -92,7 +98,8 @@ export function noticeListVoToAnnouncement(
     publishedAt: vo.noticeTime?.slice(0, 10) ?? '',
     summary: vo.summary,
     content: [],
-    department: vo.publisherName,
+    // 发布方名称不在 C 端公告栏展示
+    department: '',
   };
 }
 

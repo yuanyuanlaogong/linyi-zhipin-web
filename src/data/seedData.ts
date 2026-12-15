@@ -6,21 +6,25 @@ import {
 } from '../types/recruitment';
 import { assetUrl } from '../utils/assets';
 
+/** 临沂本地区县：3 个市辖区 + 9 个县 + 2 个功能区（高新区/沂河新区） */
 export const LINYI_DISTRICTS = [
+  // 市辖区
   '兰山区',
   '罗庄区',
   '河东区',
-  '高新区',
-  '经开区',
-  '临港区',
+  // 县
   '沂南县',
   '郯城县',
+  '沂水县',
   '兰陵县',
   '费县',
   '平邑县',
   '莒南县',
   '蒙阴县',
-  '沂水县',
+  '临沭县',
+  // 功能区（非行政区）：临沂高新技术产业开发区 / 省级沂河新区
+  '高新区',
+  '沂河新区',
 ];
 
 export const BENEFIT_OPTIONS = [
@@ -42,7 +46,7 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
     category: '系统通知',
     title: '临沂市零工市场及线上招工实名核验与防骗提醒',
     publishedAt: '2026-12-02',
-    department: '平台运营服务中心',
+    department: '',
     summary: '严禁任何招工方以体检费、押金、服装费名义提前向求职者收费。',
     content: [
       '为保障广大临沂本地及外地务工人员的合法权益，本平台已全面推行用工方实名备案与联系方式核验制度。',
@@ -55,7 +59,7 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
     category: '招工政策',
     title: '兰山区西部物流城冬季电商分拣与叉车岗位用工保障政策指引',
     publishedAt: '2026-12-01',
-    department: '临沂本地就业服务组',
+    department: '',
     summary: '明确临沂商城及重点园区日结、周结与月结岗位规范发薪与食宿补贴标准。',
     content: [
       '进入年末备货周期，临沂商城物流园及河东电商产业园对快递扫描、理货打包、电动叉车驾驶员需求持续走高。',
@@ -68,7 +72,7 @@ export const INITIAL_ANNOUNCEMENTS: AnnouncementItem[] = [
     category: '重要公告',
     title: '国外劳务出境务工务必核查《对外劳务合作经营资格证书》',
     publishedAt: '2026-11-29',
-    department: '国际劳务合规监督部',
+    department: '',
     summary: '严禁持旅游签或商务签出国务工，所有正规项目须签订正式外派劳务合同。',
     content: [
       '近期部分境外工地和制造业高薪岗位关注度较高，请有意向出国务工的师傅务必核验招工企业的正规备案资质。',
