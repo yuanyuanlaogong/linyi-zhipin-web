@@ -8,31 +8,31 @@ $tiffany: #4AB7BD;
 $yellow: #FEC171;
 $panGreen: #30B08F;
 
-// 默认主题变量
-$menuText: #bfcbd9;
-$menuActiveText: #409eff;
-$menuBg: #1a1f2e;
-$menuHover: #263445;
+// 默认主题变量（对齐参考原型：slate-900 侧栏 / blue-600 主色）
+$menuText: #cbd5e1;       // slate-300
+$menuActiveText: #2563eb; // blue-600
+$menuBg: #0f172a;         // slate-900
+$menuHover: #1e293b;      // slate-800
 
 // 浅色主题theme-light
 $menuLightBg: #ffffff;
-$menuLightHover: #f0f1f5;
-$menuLightText: #303133;
-$menuLightActiveText: #409EFF;
+$menuLightHover: #f1f5f9;
+$menuLightText: #0f172a;
+$menuLightActiveText: #2563eb;
 
 // 基础变量
 $base-sidebar-width: 200px;
 $sideBarWidth: 200px;
 
-// 菜单暗色变量
-$base-menu-color: rgba(255,255,255,.65);
+// 菜单暗色变量（slate-900 侧栏层级）
+$base-menu-color: rgba(255,255,255,.7);
 $base-menu-color-active: #ffffff;
-$base-menu-background: #1a1f2e;
-$base-sub-menu-background: #141824;
+$base-menu-background: #0f172a;
+$base-sub-menu-background: #0b1220;
 $base-sub-menu-hover: rgba(255,255,255,.06);
 
 // 组件变量
-$--color-primary: #409EFF;
+$--color-primary: #2563eb;
 $--color-success: #67C23A;
 $--color-warning: #E6A23C;
 $--color-danger: #F56C6C;

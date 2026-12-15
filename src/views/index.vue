@@ -298,7 +298,7 @@ function renderChart() {
         name: '新增招工条数',
         type: 'bar',
         barWidth: 24,
-        itemStyle: { color: '#409eff', borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: '#2563eb', borderRadius: [3, 3, 0, 0] }, // blue-600
         data: jobs
       },
       {
@@ -308,8 +308,8 @@ function renderChart() {
         smooth: true,
         symbol: 'circle',
         symbolSize: 7,
-        lineStyle: { width: 2, color: '#67c23a' },
-        itemStyle: { color: '#67c23a' },
+        lineStyle: { width: 2, color: '#0f766e' }, // teal-700，与原型双轴对比色一致
+        itemStyle: { color: '#0f766e' },
         data: users
       }
     ]
@@ -334,38 +334,36 @@ onBeforeUnmount(() => {
 <style scoped>
 .dashboard { padding-bottom: 8px; }
 
-/* 欢迎横幅 */
+/* 欢迎横幅：对齐原型简洁白底卡片风格，去掉渐变与装饰圆 */
 .welcome-banner {
   position: relative;
   overflow: hidden;
-  border-radius: 14px;
-  background: linear-gradient(120deg, #2b6cb0 0%, #3b5bdb 45%, #7048a8 100%);
-  color: #fff;
-  padding: 28px 32px;
-  margin-bottom: 20px;
+  border-radius: 6px;
+  background: var(--proto-card, #fff);
+  border: 1px solid var(--proto-border, #e2e8f0);
+  color: var(--proto-ink, #0f172a);
+  padding: 16px 20px;
+  margin-bottom: 16px;
 }
 .welcome-inner { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
-.welcome-title { font-size: 24px; font-weight: 700; letter-spacing: 0.5px; }
-.welcome-desc { margin-top: 10px; font-size: 14px; opacity: 0.85; }
+.welcome-title { font-size: 18px; font-weight: 700; letter-spacing: -.01em; color: var(--proto-ink, #0f172a); }
+.welcome-desc { margin-top: 6px; font-size: 12px; color: var(--proto-muted, #64748b); }
 .welcome-right { text-align: right; }
-.welcome-date { font-size: 16px; font-weight: 600; }
-.welcome-update { margin-top: 8px; font-size: 12px; opacity: 0.8; }
-.banner-circle { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.1); }
-.banner-circle.c1 { width: 220px; height: 220px; right: -40px; top: -90px; }
-.banner-circle.c2 { width: 140px; height: 140px; right: 120px; bottom: -80px; }
-.banner-circle.c3 { width: 80px; height: 80px; left: 42%; top: -40px; }
+.welcome-date { font-size: 13px; font-weight: 600; color: var(--proto-text, #334155); }
+.welcome-update { margin-top: 6px; font-size: 12px; color: var(--proto-muted, #64748b); }
+.banner-circle { display: none; }
 
 /* KPI 卡片 */
 .kpi-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-bottom: 16px; }
 .kpi-card {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
-  padding: 20px;
+  background: var(--proto-card, #fff);
+  border: 1px solid var(--proto-border, #e2e8f0);
+  border-radius: 6px;
+  padding: 16px;
   cursor: pointer;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
-.kpi-card:hover { border-color: var(--el-color-primary-light-5); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06); }
+.kpi-card:hover { border-color: #93c5fd; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
 .kpi-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .kpi-label { font-size: 13px; color: var(--el-text-color-regular); }
 .kpi-icon { font-size: 20px; }
@@ -378,15 +376,15 @@ onBeforeUnmount(() => {
 
 /* 面板 */
 .panel {
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
+  background: var(--proto-card, #fff);
+  border: 1px solid var(--proto-border, #e2e8f0);
+  border-radius: 6px;
   margin-bottom: 16px;
   overflow: hidden;
 }
-.panel-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--el-border-color-lighter); flex-wrap: wrap; gap: 12px; }
-.panel-title { font-size: 15px; font-weight: 600; color: var(--el-text-color-primary); }
-.panel-sub { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 4px; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--proto-border, #e2e8f0); flex-wrap: wrap; gap: 12px; }
+.panel-title { font-size: 14px; font-weight: 600; color: var(--proto-ink, #0f172a); }
+.panel-sub { font-size: 12px; color: var(--proto-muted, #64748b); margin-top: 4px; }
 
 /* 趋势图 */
 .chart-row { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
@@ -397,8 +395,8 @@ onBeforeUnmount(() => {
 .chart-legend { display: flex; gap: 20px; padding: 14px 20px 0; font-size: 12px; color: var(--el-text-color-regular); }
 .chart-legend span { display: flex; align-items: center; gap: 6px; }
 .lg { display: inline-block; }
-.lg-bar { width: 10px; height: 10px; border-radius: 2px; background: #409eff; }
-.lg-line { width: 16px; height: 3px; background: #67c23a; }
+.lg-bar { width: 10px; height: 10px; border-radius: 2px; background: #2563eb; }
+.lg-line { width: 16px; height: 3px; background: #0f766e; }
 .trend-chart { width: 100%; height: 300px; padding: 4px 8px 8px; }
 
 /* 板块分布 */
@@ -412,9 +410,9 @@ onBeforeUnmount(() => {
 .mix-count { color: var(--el-text-color-regular); }
 .mix-bar { height: 8px; background: var(--el-fill-color-light); border-radius: 4px; overflow: hidden; }
 .mix-bar-fill { height: 100%; border-radius: 4px; transition: width 0.4s ease; }
-.fill-blue { background: #409eff; }
-.fill-indigo { background: #6366f1; }
-.fill-green { background: #67c23a; }
+.fill-blue { background: #2563eb; }
+.fill-indigo { background: #4f46e5; }
+.fill-green { background: #0f766e; }
 
 .mix-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--el-border-color-lighter); }
 .quick-btn { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; font-size: 12px; color: var(--el-text-color-regular); background: var(--el-fill-color-light); border-radius: 6px; cursor: pointer; transition: background 0.2s; }

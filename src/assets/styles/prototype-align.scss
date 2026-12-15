@@ -1,0 +1,168 @@
+// ============================================================
+// 设计对齐层：让若依后台的视觉语言对齐「招工劳务管理后台 · 若依架构」原型
+// 参考原型 token：主色 blue-600 #2563eb，侧栏 slate-900 #0f172a，
+// 卡片白底 / slate-200 边框 / 6px 圆角，紧凑表格，语义状态色。
+// 本文件最后引入 index.scss，集中覆盖，尽量不改动若依原有结构。
+// ============================================================
+
+:root {
+  // 原型主色系（blue-600）。运行时 handleThemeStyle 会覆盖 --el-color-primary，
+  // 因此这里同步改 store 默认主题；此处变量供 pure-css 组件使用。
+  --proto-primary: #2563eb;
+  --proto-primary-hover: #1d4ed8;
+  --proto-ink: #0f172a;          // slate-900
+  --proto-text: #334155;         // slate-700
+  --proto-muted: #64748b;        // slate-500
+  --proto-border: #e2e8f0;       // slate-200
+  --proto-bg: #f1f5f9;           // slate-100
+  --proto-card: #ffffff;
+  --proto-radius: 6px;
+  --proto-success: #047857;      // emerald-700
+  --proto-warning: #b45309;      // amber-700
+  --proto-danger: #e11d48;       // rose-700
+}
+
+// ---------- 字体 ----------
+body,
+.el-table,
+.el-form-item__label,
+.el-button,
+.el-menu-item,
+.el-sub-menu__title {
+  font-family: "Plus Jakarta Sans", "Noto Sans SC", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+// ---------- 内容区背景 & 卡片 ----------
+#app .app-container {
+  padding: 16px;
+}
+
+// 若依卡片 / 面板统一为原型的白底 + slate-200 边框 + 6px 圆角
+.el-card,
+.app-container .el-row .el-col > .el-card {
+  border: 1px solid var(--proto-border) !important;
+  border-radius: var(--proto-radius) !important;
+  box-shadow: none !important;
+}
+.el-card__header {
+  border-bottom: 1px solid var(--proto-border) !important;
+  padding: 12px 16px !important;
+}
+.el-card__body {
+  padding: 16px !important;
+}
+
+// ---------- 按钮 ----------
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+  --el-button-bg-color: var(--proto-primary) !important;
+  --el-button-border-color: var(--proto-primary) !important;
+  --el-button-hover-bg-color: var(--proto-primary-hover) !important;
+  --el-button-hover-border-color: var(--proto-primary-hover) !important;
+}
+.el-button {
+  border-radius: var(--proto-radius) !important;
+}
+
+// ---------- 表格：紧凑、浅色表头、slate 边框 ----------
+.el-table {
+  --el-table-border-color: var(--proto-border) !important;
+  --el-table-header-bg-color: #f8fafc !important; // slate-50
+  --el-table-header-text-color: var(--proto-text) !important;
+  --el-table-row-hover-bg-color: #f8fafc !important;
+  --el-table-text-color: var(--proto-text) !important;
+  border-radius: var(--proto-radius);
+  font-size: 12px;
+}
+.el-table th.el-table__cell {
+  font-weight: 600 !important;
+  font-size: 12px !important;
+}
+.el-table .cell {
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+  line-height: 1.5 !important;
+}
+
+// ---------- 表单 / 输入框 ----------
+.el-input__wrapper,
+.el-select__wrapper,
+.el-textarea__inner {
+  border-radius: var(--proto-radius) !important;
+  box-shadow: 0 0 0 1px var(--proto-border) inset !important;
+}
+.el-form-item__label {
+  color: var(--proto-text) !important;
+  font-weight: 500 !important;
+}
+
+// ---------- 搜索卡片（原型 RuoyiSearchCard：白底边框 6px px-5 py-4） ----------
+.app-container > .el-form:first-child:not(.el-form--inline--hidden) {
+  display: block;
+  background: var(--proto-card);
+  border: 1px solid var(--proto-border);
+  border-radius: var(--proto-radius) !important;
+  padding: 16px 20px;
+  margin-bottom: 16px;
+}
+// 工具栏行按钮间距与对齐
+.app-container .el-row.mb8 {
+  margin-bottom: 12px !important;
+}
+.app-container .el-row.mb8 .el-button {
+  font-size: 12px;
+}
+
+// ---------- 状态标签：语义色 + 弱化背景 ----------
+.el-tag--success {
+  --el-tag-bg-color: #ecfdf5 !important;
+  --el-tag-border-color: #a7f3d0 !important;
+  --el-tag-text-color: var(--proto-success) !important;
+}
+.el-tag--warning {
+  --el-tag-bg-color: #fffbeb !important;
+  --el-tag-border-color: #fde68a !important;
+  --el-tag-text-color: var(--proto-warning) !important;
+}
+.el-tag--danger {
+  --el-tag-bg-color: #fff1f2 !important;
+  --el-tag-border-color: #fecdd3 !important;
+  --el-tag-text-color: var(--proto-danger) !important;
+}
+
+// ---------- 弹窗 ----------
+.el-dialog {
+  border-radius: var(--proto-radius) !important;
+}
+.el-dialog__header {
+  padding: 16px 20px !important;
+  border-bottom: 1px solid var(--proto-border);
+}
+.el-dialog__body {
+  padding: 20px !important;
+}
+
+// ---------- 分页 ----------
+.el-pagination {
+  --el-pagination-button-bg-color: #fff !important;
+  font-weight: 400 !important;
+}
+
+// ---------- 面包屑 / 顶栏 ----------
+.el-breadcrumb__item:last-child .el-breadcrumb__inner {
+  color: var(--proto-ink) !important;
+  font-weight: 600 !important;
+}
+
+// 滚动条：原型为细滚动条
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+}

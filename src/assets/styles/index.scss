@@ -4,6 +4,7 @@
 @use './sidebar.scss';
 @use './btn.scss';
 @use './ruoyi.scss';
+@use './prototype-align.scss'; // 设计对齐层：对齐参考原型视觉语言（最后引入以便覆盖）
 
 body {
   height: 100%;
