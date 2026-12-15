@@ -1014,25 +1014,41 @@ export default function App() {
                       c.id === id ? { ...c, unreadCount: 0 } : c
                     )
                   );
-                  // 若该会话消息尚未加载，则拉取历史消息
                   const thread = chatsRef.current.find((c) => c.id === id);
                   if (thread?.sessionId) {
                     setChatReadCursor(thread.sessionId, thread.lastMessageId ?? 0);
                   }
-                  if (thread && thread.sessionId && thread.messages.length === 0) {
+                  // 每次进入会话都拉取最新消息（含历史 + 增量），避免「消息已加载过」后
+                  // 对方新发的消息在列表页只亮角标、进入会话却看不到最新内容的 bug
+                  if (thread && thread.sessionId) {
                     fetchMessagePage({
                       sessionId: thread.sessionId,
                       pageSize: 50,
                     })
                       .then((msgPage) => {
-                        const msgs = toChatMessages(msgPage.records);
+                        const fresh = toChatMessages(msgPage.records);
                         const cursor = maxMessageId(msgPage.records);
                         setChats((prev) =>
-                          prev.map((c) =>
-                            c.id === id
-                              ? { ...c, messages: msgs, lastMessageId: cursor }
-                              : c
-                          )
+                          prev.map((c) => {
+                            if (c.id !== id) return c;
+                            // 按 id 去重合并，保留本地乐观消息（如刚发送、发送中）
+                            const existing = new Set(c.messages.map((m) => m.id));
+                            const added = fresh.filter((m) => !existing.has(m.id));
+                            return {
+                              ...c,
+                              messages: added.length
+                                ? [...c.messages, ...added].sort((a, b) => {
+                                    const ia = Number(a.id.replace(/^m-/, ''));
+                                    const ib = Number(b.id.replace(/^m-/, ''));
+                                    // 本地乐观消息无数字 id，排在已落库消息之前
+                                    if (Number.isNaN(ia)) return -1;
+                                    if (Number.isNaN(ib)) return 1;
+                                    return ia - ib;
+                                  })
+                                : c.messages,
+                              lastMessageId: cursor,
+                            };
+                          })
                         );
                       })
                       .catch(() => {
