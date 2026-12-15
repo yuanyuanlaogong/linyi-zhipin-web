@@ -51,7 +51,7 @@
           </el-form-item></el-col>
         </el-row>
       </el-form>
-      <template #footer><el-button type="primary" @click="submitForm">确 定</el-button><el-button @click="open = false">取 消</el-button></template>
+      <template #footer><el-button type="primary" @click="submitForm">保存广告位</el-button><el-button @click="open = false">取 消</el-button></template>
     </el-dialog>
   </div>
 </template>

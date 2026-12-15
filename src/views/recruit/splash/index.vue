@@ -43,7 +43,7 @@
           <div v-if="form.imageFileId" class="mt8 text-muted">imageFileId: {{ form.imageFileId }}</div>
         </el-form-item>
       </el-form>
-      <template #footer><el-button type="primary" @click="submitForm">确 定</el-button><el-button @click="open = false">取 消</el-button></template>
+      <template #footer><el-button type="primary" @click="submitForm">保存配置</el-button><el-button @click="open = false">取 消</el-button></template>
     </el-dialog>
   </div>
 </template>

@@ -110,7 +110,7 @@
         </el-row>
       </el-form>
       <template #footer>
-        <el-button type="primary" @click="submitForm">确 定</el-button>
+        <el-button type="primary" @click="submitForm">保存提交</el-button>
         <el-button @click="cancel">取 消</el-button>
       </template>
     </el-dialog>
@@ -119,12 +119,12 @@
       <el-form :model="auditForm" label-width="90px">
         <el-form-item label="审核决定">
           <el-radio-group v-model="auditForm.decision">
-            <el-radio value="APPROVE">通过</el-radio>
-            <el-radio value="REJECT">驳回</el-radio>
+            <el-radio value="APPROVE">审核通过</el-radio>
+            <el-radio value="REJECT">审核拒绝</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item v-if="auditForm.decision === 'REJECT'" label="驳回原因">
-          <el-input v-model="auditForm.rejectReason" type="textarea" :rows="3" placeholder="请输入驳回原因" />
+        <el-form-item v-if="auditForm.decision === 'REJECT'" label="拒绝原因">
+          <el-input v-model="auditForm.rejectReason" type="textarea" :rows="3" placeholder="拒绝原因（选填）" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -155,11 +155,11 @@ const open = ref(false)
 const auditOpen = ref(false)
 const dateRange = ref([])
 const scopeRow = ref(null)
-// 通过路由 query 预筛：招聘信息列表/国外劳务/临时工/审核列表 4 个入口复用本页面
+// 通过路由 query 预筛：国内招聘/国外劳务/临时工/审核列表 4 个入口复用本页面
 // 后端菜单 query 传 jobCategory(1国内/2出国/3零工) 或 status(0待审核) 实现进入即筛选
-const routeCategory = route.query.jobCategory !== undefined ? Number(route.query.jobCategory) : undefined
-const routeStatus = route.query.status !== undefined ? Number(route.query.status) : undefined
-const queryParams = ref({ pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory, status: routeStatus })
+const routeCategory = computed(() => route.query.jobCategory !== undefined ? Number(route.query.jobCategory) : undefined)
+const routeStatus = computed(() => route.query.status !== undefined ? Number(route.query.status) : undefined)
+const queryParams = ref({ pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory.value, status: routeStatus.value })
 const form = ref({})
 const auditForm = ref({ jobId: undefined, decision: 'APPROVE', rejectReason: '' })
 const rules = {
@@ -218,7 +218,7 @@ function getList() {
 function handleQuery() { queryParams.value.pageNum = 1; getList() }
 function resetQuery() {
   dateRange.value = []
-  queryParams.value = { pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: undefined, status: undefined }
+  queryParams.value = { pageNum: 1, pageSize: 10, keyword: undefined, jobCategory: routeCategory.value, status: routeStatus.value }
   getList()
 }
 function handleSelectionChange(selection) {
@@ -294,6 +294,17 @@ function handleDelete(row) {
     getList()
   }).catch(() => {})
 }
+
+// 监听路由 query 变化（4 个招聘入口复用本页面），切换菜单时重置筛选条件并刷新
+watch(
+  () => route.query,
+  () => {
+    queryParams.value.jobCategory = routeCategory.value
+    queryParams.value.status = routeStatus.value
+    queryParams.value.pageNum = 1
+    getList()
+  }
+)
 
 getList()
 </script>

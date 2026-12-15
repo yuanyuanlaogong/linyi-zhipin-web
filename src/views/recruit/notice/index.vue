@@ -31,6 +31,7 @@
       <el-table-column label="状态" width="90" align="center"><template #default="s"><el-tag :type="s.row.status === 0 ? 'success' : 'info'">{{ s.row.status === 0 ? '正常' : '关闭' }}</el-tag></template></el-table-column>
       <el-table-column label="操作" width="230" align="center" fixed="right">
         <template #default="s">
+          <el-button link type="primary" icon="View" @click="handleDetail(s.row)">查看</el-button>
           <el-button link type="primary" icon="Edit" @click="handleUpdate(s.row)">修改</el-button>
           <el-button link :type="s.row.isPinned ? 'warning' : 'primary'" @click="handlePin(s.row)">{{ s.row.isPinned ? '取消置顶' : '置顶' }}</el-button>
           <el-button link :type="s.row.status === 0 ? 'warning' : 'success'" @click="handleStatus(s.row)">{{ s.row.status === 0 ? '关闭' : '启用' }}</el-button>
@@ -40,6 +41,17 @@
     </el-table>
 
     <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+
+    <el-dialog :title="detailNotice?.noticeTitle || '公告详情'" v-model="detailOpen" width="560px" append-to-body>
+      <div v-if="detailNotice" class="notice-detail">
+        <div class="notice-detail-meta">
+          <el-tag size="small">{{ labelOf(typeOptions, detailNotice.noticeType) }}</el-tag>
+          <span>发布者：{{ detailNotice.publisherName || '-' }}</span>
+          <span>公告时间：{{ detailNotice.noticeTime || '-' }}</span>
+        </div>
+        <div class="notice-detail-content" v-html="detailNotice.noticeContent || '暂无正文'"></div>
+      </div>
+    </el-dialog>
 
     <el-dialog :title="title" v-model="open" width="760px" append-to-body>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
@@ -71,9 +83,11 @@ const single = ref(true)
 const multiple = ref(true)
 const open = ref(false)
 const title = ref('')
+const detailOpen = ref(false)
+const detailNotice = ref(null)
 const queryParams = ref({ pageNum: 1, pageSize: 10, noticeType: undefined, status: undefined, keyword: undefined })
 const form = ref({ noticeType: 1, status: 0, isPinned: false })
-const typeOptions = [{ label: '系统公告', value: 1 }, { label: '招聘政策', value: 2 }, { label: '重要通知', value: 3 }]
+const typeOptions = [{ label: '系统通知', value: 1 }, { label: '招工政策', value: 2 }, { label: '重要公告', value: 3 }]
 const rules = { noticeTitle: [{ required: true, message: '请输入公告标题', trigger: 'blur' }] }
 const labelOf = (list, v) => list.find(i => i.value === v)?.label ?? '-'
 
@@ -107,6 +121,7 @@ function submitForm() {
     req.then(() => { proxy.$modal.msgSuccess('保存成功'); open.value = false; getList() })
   })
 }
+function handleDetail(row) { detailNotice.value = row; detailOpen.value = true }
 function handleStatus(row) { changeAppNoticeStatus(row.noticeId, row.status === 0 ? 1 : 0).then(() => { proxy.$modal.msgSuccess('状态已更新'); getList() }) }
 function handlePin(row) { changeAppNoticePin(row.noticeId, !row.isPinned).then(() => { proxy.$modal.msgSuccess('置顶状态已更新'); getList() }) }
 function handleDelete(row) {
@@ -115,3 +130,8 @@ function handleDelete(row) {
 }
 getList()
 </script>
+
+<style scoped>
+.notice-detail-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: #909399; margin-bottom: 12px; }
+.notice-detail-content { padding: 16px; background: #f7f8fa; border: 1px solid #ebeef5; border-radius: 4px; line-height: 1.7; color: #303133; word-break: break-word; }
+</style>
