@@ -66,11 +66,14 @@ export async function uploadFile(
   // 2. 上传文件到预签名地址
   const method = (presign.method || 'PUT').toUpperCase();
   const headers: Record<string, string> = { ...(presign.headers ?? {}) };
-  await fetch(presign.presignedUrl, {
+  const uploadRes = await fetch(presign.presignedUrl, {
     method,
     headers,
     body: file,
   });
+  if (!uploadRes.ok) {
+    throw new Error(`上传到存储服务失败（HTTP ${uploadRes.status}）`);
+  }
 
   // 3. 确认完成，返回最终 fileUrl
   const completed = await completeFile(fileToken);
