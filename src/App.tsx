@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -37,6 +37,7 @@ import {
   pollMessages,
   sendMessage as apiSendMessage,
   setChatReadCursor,
+  clearChatReadMap,
 } from './api/chat';
 import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent, fetchBigScreenPage } from './api/content';
 import { fetchJobPage, fetchJobDetail } from './api/job';
@@ -59,6 +60,9 @@ import {
 } from './types/recruitment';
 
 const USER_PHONE_STORAGE_KEY = 'linyi_zhipin_user_phone_v1';
+
+/** 空闲自动登出时长（毫秒）。一体机公共终端多人共用，避免上一位用户的信息泄露。 */
+const IDLE_LOGOUT_MS = 90_000;
 
 function formatMsgTime(sentAt: string | undefined | null): string {
   if (!sentAt) return '';
@@ -113,7 +117,7 @@ export default function App() {
     };
   }, []);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
@@ -122,7 +126,7 @@ export default function App() {
       setToastMessage(null);
       toastTimerRef.current = null;
     }, 2400);
-  };
+  }, []);
 
   const [jobs, setJobs] = useState<JobListing[]>([]);
   const [chats, setChats] = useState<ChatThread[]>([]);
@@ -492,12 +496,23 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 任意请求 401 时统一重置登录态
+  // 任意请求 401 时统一重置登录态并清空本地敏感数据
   useEffect(() => {
     const handleExpired = () => {
+      clearToken();
+      clearChatReadMap();
+      try {
+        localStorage.removeItem(USER_PHONE_STORAGE_KEY);
+      } catch {
+        // Ignore storage remove errors
+      }
       setLoggedInPhone(null);
       setPendingChatJob(null);
       setAuthChecking(false);
+      setChats([]);
+      setActiveThreadId(null);
+      setSelectedJob(null);
+      setSelectedNotice(null);
     };
     window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
@@ -651,22 +666,83 @@ export default function App() {
     };
   }, [loggedInPhone, authChecking]);
 
-  const handleLogout = () => {
-    // 调用后端登出（尽力而为，失败不阻塞）
-    apiLogout().catch(() => {});
+  // 清空本地持久化数据（token、手机号、聊天已读游标），登出 / 空闲退出统一入口
+  const clearAllLocalData = useCallback(() => {
     clearToken();
-    setLoggedInPhone(null);
-    setActiveThreadId(null);
+    clearChatReadMap();
     try {
       localStorage.removeItem(USER_PHONE_STORAGE_KEY);
     } catch {
       // Ignore storage remove errors
     }
-    if (page === 'messages') {
-      setPage('find');
-    }
-    showToast('退出成功');
-  };
+  }, []);
+
+  // 清空内存中的用户态，回到未登录的首页
+  const resetUserState = useCallback(() => {
+    setLoggedInPhone(null);
+    setActiveThreadId(null);
+    setPendingChatJob(null);
+    setSelectedJob(null);
+    setSelectedNotice(null);
+    setChats([]);
+    setShowLoginModal(false);
+    setBigScreenOpen(false);
+    setPage('home');
+  }, []);
+
+  const performLogout = useCallback(
+    (opts?: { silent?: boolean }) => {
+      // 调用后端登出（尽力而为，失败不阻塞）
+      apiLogout().catch(() => {});
+      clearAllLocalData();
+      resetUserState();
+      if (!opts?.silent) {
+        showToast('已安全退出，本地信息已清除');
+      }
+    },
+    [clearAllLocalData, resetUserState, showToast]
+  );
+
+  // 供 onClick / onLogout 直接使用的无参登出函数
+  const handleLogout = useCallback(() => {
+    performLogout();
+  }, [performLogout]);
+
+  // 空闲自动登出：监听用户交互，超时无操作则登出并清空本地数据
+  // 仅已登录时生效；大屏展示 / 启动页期间不触发（这些是无人值守的自动轮播画面）
+  useEffect(() => {
+    if (!loggedInPhone || authChecking) return;
+    if (bigScreenOpen || splash) return;
+
+    let timer = window.setTimeout(() => {
+      performLogout({ silent: true });
+      showToast('长时间未操作，已自动退出并清除本地信息');
+    }, IDLE_LOGOUT_MS);
+
+    const resetTimer = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        performLogout({ silent: true });
+        showToast('长时间未操作，已自动退出并清除本地信息');
+      }, IDLE_LOGOUT_MS);
+    };
+
+    // 覆盖点击、触摸、键盘、滚轮等所有交互
+    const events: (keyof WindowEventMap)[] = [
+      'pointerdown',
+      'keydown',
+      'wheel',
+      'touchstart',
+    ];
+    events.forEach((evt) =>
+      window.addEventListener(evt, resetTimer, { passive: true })
+    );
+
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((evt) => window.removeEventListener(evt, resetTimer));
+    };
+  }, [loggedInPhone, authChecking, bigScreenOpen, splash, performLogout, showToast]);
 
   const handleSendMessage = async (threadId: string, text: string) => {
     const thread = chats.find((t) => t.id === threadId);

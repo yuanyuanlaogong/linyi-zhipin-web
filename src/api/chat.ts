@@ -85,3 +85,12 @@ export function setChatReadCursor(sessionId: number, messageId: number): void {
     // Ignore storage errors
   }
 }
+
+/** 清空全部聊天已读游标（登出 / 空闲退出时调用） */
+export function clearChatReadMap(): void {
+  try {
+    localStorage.removeItem(READ_MAP_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
