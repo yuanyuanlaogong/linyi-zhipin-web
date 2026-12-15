@@ -38,9 +38,9 @@ import {
   sendMessage as apiSendMessage,
   setChatReadCursor,
 } from './api/chat';
-import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent } from './api/content';
+import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent, fetchBigScreenPage } from './api/content';
 import { fetchJobPage, fetchJobDetail } from './api/job';
-import { adVoToBanner, noticeListVoToAnnouncement, noticeDetailVoToAnnouncement, jobListVoToJobListing, jobDetailVoToJobListing } from './api/transform';
+import { adVoToBanner, noticeListVoToAnnouncement, noticeDetailVoToAnnouncement, jobListVoToJobListing, jobDetailVoToJobListing, bigScreenVoToSlide } from './api/transform';
 import { FIND_TAB_TO_JOB_CATEGORY, FIND_TAB_TO_REGION_TYPE } from './api/mappings';
 import {
   INITIAL_ANNOUNCEMENTS,
@@ -50,6 +50,7 @@ import {
   AnnouncementItem,
   AppPage,
   BannerItem,
+  BigScreenSlide,
   ChatMessage,
   ChatThread,
   FindTab,
@@ -140,6 +141,10 @@ export default function App() {
   const [announcements, setAnnouncements] =
     useState<AnnouncementItem[]>(INITIAL_ANNOUNCEMENTS);
   const [jobsLoading, setJobsLoading] = useState(false);
+  // 大屏展示数据由后台接口驱动，后端不可用时回退到本地示例
+  const [bigScreenSlides, setBigScreenSlides] = useState<BigScreenSlide[]>(
+    INITIAL_BIG_SCREEN_SLIDES
+  );
 
   // 从后端加载 Banner 与公告（首次进入）
   useEffect(() => {
@@ -185,6 +190,32 @@ export default function App() {
       })
       .catch(() => {
         // 无启动页或后端不可用时忽略
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // 从后端加载大屏展示数据（首次进入）
+  useEffect(() => {
+    let cancelled = false;
+    fetchBigScreenPage({ pageNum: 1, pageSize: 20 })
+      .then((pageResult) => {
+        if (cancelled) return;
+        const records = pageResult?.records ?? [];
+        if (records.length > 0) {
+          // 仅保留「展示中」的记录（status=0），隐藏（status=1）过滤；按 sortOrder 升序
+          const slides = records
+            .filter((vo) => vo.status !== 1)
+            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+            .map(bigScreenVoToSlide);
+          if (slides.length > 0) {
+            setBigScreenSlides(slides);
+          }
+        }
+      })
+      .catch(() => {
+        // 后端不可用时保持本地示例大屏数据
       });
     return () => {
       cancelled = true;
@@ -859,7 +890,7 @@ export default function App() {
               banners={banners}
               announcements={announcements}
               jobs={jobs}
-              bigScreenCount={INITIAL_BIG_SCREEN_SLIDES.length}
+              bigScreenCount={bigScreenSlides.length}
               onNavigateHire={handleNavigateHire}
               onNavigateFind={handleNavigateFind}
               onSelectNotice={handleSelectNotice}
@@ -1076,7 +1107,7 @@ export default function App() {
         {/* Big Screen Display scoped strictly inside the 1080x1920 frame */}
         <BigScreenDisplay
           open={bigScreenOpen}
-          slides={INITIAL_BIG_SCREEN_SLIDES}
+          slides={bigScreenSlides}
           onExit={() => {
             setBigScreenOpen(false);
             setPage('home');

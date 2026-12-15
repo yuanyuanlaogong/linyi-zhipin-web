@@ -4,6 +4,7 @@
  */
 import {
   AppAdVo,
+  AppBigScreenVo,
   AppJobDetailVo,
   AppJobListVo,
   AppNoticeDetailVo,
@@ -157,6 +158,18 @@ export function splashVoToData(vo: AppSplashVo): SplashData {
 export function adsToBigScreenSlides(_ads: AppAdVo[]): BigScreenSlide[] {
   // 大屏展示目前沿用本地 INITIAL_BIG_SCREEN_SLIDES，这里保留扩展点
   return [];
+}
+
+/** 后端 AppBigScreenVo -> 前端大屏幻灯片 */
+export function bigScreenVoToSlide(vo: AppBigScreenVo): BigScreenSlide {
+  return {
+    id: String(vo.screenId),
+    title: vo.title || '',
+    copy: vo.bottomDescription || '',
+    imageUrl: vo.mediaUrl || '',
+    mediaType: vo.mediaType ?? 1,
+    durationSec: vo.durationSec,
+  };
 }
 
 // ===== 工具函数 =====

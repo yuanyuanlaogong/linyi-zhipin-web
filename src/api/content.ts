@@ -4,6 +4,7 @@
 import { http, PageResult } from './http';
 import {
   AppAdVo,
+  AppBigScreenVo,
   AppNoticeDetailVo,
   AppNoticeListVo,
   AppNoticePageRequest,
@@ -33,4 +34,12 @@ export function fetchNoticeDetail(noticeId: number) {
 /** 查询当前启动页 */
 export function fetchSplashCurrent() {
   return http.post<AppSplashVo | null>('/app/content/splash/current', {});
+}
+
+/** 分页查询展示中的大屏 */
+export function fetchBigScreenPage(params: { pageNum: number; pageSize: number }) {
+  return http.post<PageResult<AppBigScreenVo>>(
+    '/app/content/bigScreen/page',
+    params
+  );
 }

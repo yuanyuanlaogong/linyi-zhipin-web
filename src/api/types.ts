@@ -65,6 +65,20 @@ export interface AppNoticePageRequest extends PageRequest {
   noticeType?: number;
 }
 
+// ===== 大屏展示 =====
+export interface AppBigScreenVo {
+  mediaUrl: string;
+  mediaObjectKey: string;
+  screenId: number;
+  mediaType: number; // 1图片，2视频
+  mediaFileId: number;
+  title: string;
+  bottomDescription: string;
+  durationSec: number; // 轮播时长（秒）
+  sortOrder: number; // 排序权重，越小越靠前
+  status: number; // 0展示中，1隐藏
+}
+
 // ===== 招聘 =====
 export interface AppJobListVo {
   jobId: number;

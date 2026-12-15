@@ -68,6 +68,10 @@ export interface BigScreenSlide {
   title: string;
   copy: string;
   imageUrl: string;
+  /** 媒体类型：1图片，2视频；决定用 <img> 还是 <video> 渲染 */
+  mediaType?: number;
+  /** 轮播时长（秒），视频可据此控制切换节奏 */
+  durationSec?: number;
 }
 
 export interface ChatMessage {

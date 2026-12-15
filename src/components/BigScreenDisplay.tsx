@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -15,6 +15,9 @@ interface BigScreenDisplayProps {
   onExit: () => void;
 }
 
+/** 单张幻灯片自动停留时长（秒）：视频用 durationSec，图片用固定值 */
+const IMAGE_DWELL_SEC = 6;
+
 export const BigScreenDisplay: React.FC<BigScreenDisplayProps> = ({
   open,
   slides,
@@ -23,6 +26,8 @@ export const BigScreenDisplay: React.FC<BigScreenDisplayProps> = ({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [autoPlay, setAutoPlay] = useState(true);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [videoFailed, setVideoFailed] = useState<Record<string, boolean>>({});
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -36,17 +41,33 @@ export const BigScreenDisplay: React.FC<BigScreenDisplayProps> = ({
     }
   }, [currentIndex, slides.length]);
 
+  // 当前幻灯片切换时长：视频优先取 durationSec，图片用固定值
+  const currentSlide = slides[currentIndex] || null;
+  const currentIsVideo = currentSlide?.mediaType === 2;
+  const dwellMs =
+    (currentIsVideo && currentSlide?.durationSec
+      ? Math.max(2, Math.min(currentSlide.durationSec, 60))
+      : IMAGE_DWELL_SEC) * 1000;
+
   useEffect(() => {
     if (!open || !autoPlay || slides.length <= 1) return;
     const timer = window.setTimeout(() => {
       setCurrentIndex((prev) => (prev + 1) % slides.length);
-    }, 6000);
+    }, dwellMs);
     return () => window.clearTimeout(timer);
-  }, [open, autoPlay, currentIndex, slides.length]);
+  }, [open, autoPlay, currentIndex, slides.length, dwellMs]);
+
+  // 视频切换时自动从头播放
+  useEffect(() => {
+    if (currentIsVideo && videoRef.current) {
+      videoRef.current.currentTime = 0;
+      videoRef.current.play().catch(() => {
+        // 自动播放被拦截时忽略，用户可手动点击播放
+      });
+    }
+  }, [currentIndex, currentIsVideo]);
 
   if (!open) return null;
-
-  const currentSlide = slides[currentIndex] || null;
 
   return (
     <div
@@ -99,6 +120,27 @@ export const BigScreenDisplay: React.FC<BigScreenDisplayProps> = ({
               请在后台上传大屏展示图片及标题文案
             </p>
           </div>
+        ) : currentIsVideo ? (
+          !videoFailed[currentSlide.id] ? (
+            <video
+              key={currentSlide.id}
+              ref={videoRef}
+              src={currentSlide.imageUrl}
+              muted
+              playsInline
+              controls
+              autoPlay
+              loop
+              onError={() =>
+                setVideoFailed((prev) => ({ ...prev, [currentSlide.id]: true }))
+              }
+              className="w-full h-full object-contain"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-900 to-zinc-900">
+              <ImageIcon className="w-16 h-16 text-white/25" />
+            </div>
+          )
         ) : !failedImages[currentSlide.id] ? (
           <img
             key={currentSlide.id}
