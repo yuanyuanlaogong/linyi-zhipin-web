@@ -245,14 +245,21 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
         </div>
 
         {/* Sticky bottom CTA bar */}
-        <div className="p-4 @[720px]:p-6 border-t border-stone-100 grid grid-cols-2 gap-3 shrink-0 bg-white">
-          <a
-            href={`tel:${job.contactPhone}`}
-            className="h-12 @[720px]:h-14 rounded-xl bg-stone-100 hover:bg-stone-200 text-zinc-900 font-semibold text-sm @[720px]:text-lg flex items-center justify-center gap-2 transition-colors"
-          >
-            <Phone className="w-4 h-4 @[720px]:w-5 @[720px]:h-5" />
-            <span>拨打电话</span>
-          </a>
+        <div
+          className={`p-4 @[720px]:p-6 border-t border-stone-100 grid gap-3 shrink-0 bg-white ${
+            job.hidePhonePartial ? 'grid-cols-1' : 'grid-cols-2'
+          }`}
+        >
+          {/* 手机号已加密（打码）时隐藏拨打电话，避免拨打无效号码 */}
+          {!job.hidePhonePartial && (
+            <a
+              href={`tel:${job.contactPhone}`}
+              className="h-12 @[720px]:h-14 rounded-xl bg-stone-100 hover:bg-stone-200 text-zinc-900 font-semibold text-sm @[720px]:text-lg flex items-center justify-center gap-2 transition-colors"
+            >
+              <Phone className="w-4 h-4 @[720px]:w-5 @[720px]:h-5" />
+              <span>拨打电话</span>
+            </a>
+          )}
 
           {job.onlineChatEnabled ? (
             <button
