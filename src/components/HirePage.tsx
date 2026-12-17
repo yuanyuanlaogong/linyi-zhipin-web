@@ -26,7 +26,6 @@ import {
   linyiDistrictsFromTree,
 } from '../api/mappings';
 import { AppJobSubmitRequest } from '../api/types';
-import { withJobConfig } from '../api/transform';
 import {
   BENEFIT_OPTIONS,
   LINYI_DISTRICTS,
@@ -272,10 +271,7 @@ export const HirePage: React.FC<HirePageProps> = ({
       workContent: jobContent.trim(),
       workTime: workingHours.trim(),
       requirements: requirements.trim() || '身体健康，踏实肯干',
-      otherNotes: withJobConfig(otherNotes.trim(), {
-        onlineChat: true,
-        maskPhone: hidePhonePartial,
-      }),
+      otherNotes: otherNotes.trim() || undefined,
       welfareCodes: selectedBenefits
         .map((b) => WELFARE_LABEL_TO_CODE[b] ?? 0)
         .filter((c) => c > 0),
@@ -368,10 +364,7 @@ export const HirePage: React.FC<HirePageProps> = ({
       workContent: overseasContent.trim(),
       workTime: '按目标国家法定工时及加班倍率执行',
       requirements: overseasRequirements.trim(),
-      otherNotes: withJobConfig(overseasNotes.trim(), {
-        onlineChat: true,
-        maskPhone: hidePhonePartial,
-      }),
+      otherNotes: overseasNotes.trim() || undefined,
       welfareCodes: [2, 3, 7],
       countryName: overseasCountry,
       contractTerm: overseasContract,
@@ -459,10 +452,7 @@ export const HirePage: React.FC<HirePageProps> = ({
       workContent: tempContent.trim(),
       workTime: tempHours.trim(),
       requirements: tempRequirements.trim(),
-      otherNotes: withJobConfig(
-        `${tempWorkDate}；严格按约定工价现结，请携带身份证原件报到。`,
-        { onlineChat: true, maskPhone: hidePhonePartial }
-      ),
+      otherNotes: `${tempWorkDate}；严格按约定工价现结，请携带身份证原件报到。`,
       welfareCodes: [7],
       recruitCount: headcount,
       workDateText: tempWorkDate,

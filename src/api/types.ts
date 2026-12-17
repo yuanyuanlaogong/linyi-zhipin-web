@@ -114,8 +114,6 @@ export interface AppJobListVo {
   onlineChat?: boolean | number | string;
   /** 是否隐藏手机号中间 4 位（后端若返回则以后端为准） */
   maskPhone?: boolean | number | string;
-  /** 列表接口通常不返回；若返回则用于解析后台隐藏配置 */
-  otherNotes?: string;
 }
 
 export interface AppJobDetailVo extends AppJobListVo {
