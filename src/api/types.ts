@@ -169,12 +169,12 @@ export interface AppJobSubmitRequest {
   detailAddress?: string;
   mediaFileToken?: string;
   mediaCaption?: string;
-  /** 是否开启在线沟通（后端实际字段名） */
-  onlineChatEnabled?: boolean;
-  /** 兼容文档命名 */
-  onlineChat?: boolean;
-  /** 是否隐藏手机号中间 4 位 */
-  maskPhone?: boolean;
+  /** 是否开启在线沟通（后端实际字段名，要求整数 0/1） */
+  onlineChatEnabled?: number;
+  /** 兼容文档命名，整数 0/1 */
+  onlineChat?: number;
+  /** 是否隐藏手机号中间 4 位，整数 0/1 */
+  maskPhone?: number;
 }
 
 export interface AppJobSubmitResult {

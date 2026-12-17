@@ -292,9 +292,10 @@ export const HirePage: React.FC<HirePageProps> = ({
       mediaCaption:
         publishType !== 'text' ? mediaCaption.trim() || '工作现场环境展示' : undefined,
       mediaFileToken: publishType !== 'text' ? mediaFileToken : undefined,
-      onlineChatEnabled: true,
-      onlineChat: true,
-      maskPhone: hidePhonePartial,
+      // 后端要求整数 0/1，不能传布尔
+      onlineChatEnabled: 1,
+      onlineChat: 1,
+      maskPhone: hidePhonePartial ? 1 : 0,
     };
 
     setSubmitting(true);
@@ -373,9 +374,10 @@ export const HirePage: React.FC<HirePageProps> = ({
       contractTerm: overseasContract,
       processingCycle: overseasCycle,
       detailAddress: `${overseasCountry}指定用工项目基地`,
-      onlineChatEnabled: true,
-      onlineChat: true,
-      maskPhone: hidePhonePartial,
+      // 后端要求整数 0/1，不能传布尔
+      onlineChatEnabled: 1,
+      onlineChat: 1,
+      maskPhone: hidePhonePartial ? 1 : 0,
     };
 
     setSubmitting(true);
@@ -466,9 +468,10 @@ export const HirePage: React.FC<HirePageProps> = ({
       provinceCode: LINYI_PROVINCE_CODE,
       cityCode: LINYI_CITY_CODE,
       districtCode: resolveLinyiDistrictCode(tempDistrict),
-      onlineChatEnabled: true,
-      onlineChat: true,
-      maskPhone: hidePhonePartial,
+      // 后端要求整数 0/1，不能传布尔
+      onlineChatEnabled: 1,
+      onlineChat: 1,
+      maskPhone: hidePhonePartial ? 1 : 0,
     };
 
     setSubmitting(true);
