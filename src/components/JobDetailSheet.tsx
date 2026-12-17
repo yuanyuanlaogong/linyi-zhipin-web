@@ -30,11 +30,14 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
   if (!job) return null;
 
   // 后台未勾选“隐藏手机号中间4位”时展示完整号码，由后台配置决定
-  const displayPhone = job.hidePhonePartial
+  const phoneProtected = job.hidePhonePartial;
+  const displayPhone = phoneProtected
     ? maskPhoneMiddle(job.contactPhone)
     : job.contactPhone;
 
   const handleCopyPhone = async () => {
+    // 手机号已加密（打码）时不允许复制，避免复制到无效号码
+    if (phoneProtected) return;
     try {
       await navigator.clipboard.writeText(displayPhone);
       setCopied(true);
@@ -222,36 +225,38 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyPhone}
-                className="min-h-[40px] px-3.5 rounded-xl bg-white border border-stone-200 text-xs @[720px]:text-sm font-semibold text-zinc-800 hover:bg-stone-100 flex items-center gap-1.5"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-600" />
-                    <span className="text-emerald-700">已复制</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    <span>复制号码</span>
-                  </>
-                )}
-              </button>
-            </div>
+            {!phoneProtected && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyPhone}
+                  className="min-h-[40px] px-3.5 rounded-xl bg-white border border-stone-200 text-xs @[720px]:text-sm font-semibold text-zinc-800 hover:bg-stone-100 flex items-center gap-1.5"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-600" />
+                      <span className="text-emerald-700">已复制</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>复制号码</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Sticky bottom CTA bar */}
         <div
           className={`p-4 @[720px]:p-6 border-t border-stone-100 grid gap-3 shrink-0 bg-white ${
-            job.hidePhonePartial ? 'grid-cols-1' : 'grid-cols-2'
+            phoneProtected ? 'grid-cols-1' : 'grid-cols-2'
           }`}
         >
           {/* 手机号已加密（打码）时隐藏拨打电话，避免拨打无效号码 */}
-          {!job.hidePhonePartial && (
+          {!phoneProtected && (
             <a
               href={`tel:${job.contactPhone}`}
               className="h-12 @[720px]:h-14 rounded-xl bg-stone-100 hover:bg-stone-200 text-zinc-900 font-semibold text-sm @[720px]:text-lg flex items-center justify-center gap-2 transition-colors"
@@ -273,7 +278,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
               <MessageSquare className="w-4 h-4 @[720px]:w-5 @[720px]:h-5" />
               <span>在线沟通</span>
             </button>
-          ) : (
+          ) : !phoneProtected ? (
             <button
               type="button"
               onClick={handleCopyPhone}
@@ -282,6 +287,10 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
               <Copy className="w-4 h-4 @[720px]:w-5 @[720px]:h-5" />
               <span>{copied ? '号码已复制' : '复制联系电话'}</span>
             </button>
+          ) : (
+            <div className="h-12 @[720px]:h-14 rounded-xl bg-stone-100 text-stone-500 text-sm flex items-center justify-center">
+              手机号已加密，暂不支持复制或拨打
+            </div>
           )}
         </div>
       </div>
