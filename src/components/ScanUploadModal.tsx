@@ -1,57 +1,36 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Clipboard,
   Image as ImageIcon,
   QrCode,
   RefreshCw,
-  Upload,
   Video,
   X,
 } from 'lucide-react';
-import { assetUrl } from '../utils/assets';
+import QRCode from 'qrcode';
+import { API_BASE_URL } from '../api/http';
+import { generateFileToken, pollFile } from '../api/file';
 
 interface ScanUploadModalProps {
   mode: 'image' | 'video' | null;
   onClose: () => void;
-  onSyncImage: (imageUrl: string, caption: string) => void;
-  onSyncVideo: (videoUrl: string, caption: string) => void;
+  onSyncImage: (imageUrl: string, caption: string, fileToken: string) => void;
+  onSyncVideo: (videoUrl: string, caption: string, fileToken: string) => void;
 }
 
-const QR_SIZE = 21;
-
-function buildQrMatrix(seed: number): boolean[][] {
-  const matrix: boolean[][] = Array.from({ length: QR_SIZE }, () =>
-    Array.from({ length: QR_SIZE }, () => false)
+/** 扫码进入的手机上传页：与前端同域部署，二维码里带上匿名上传通道 token */
+function buildUploadUrl(token: string, scene: number): string {
+  const base = typeof window === 'undefined' ? '' : window.location.origin;
+  const basePath = import.meta.env.BASE_URL || '/';
+  const url = new URL(
+    `${base}${basePath.replace(/\/$/, '')}/scan-upload.html`,
+    typeof window === 'undefined' ? undefined : window.location.href
   );
-
-  const drawFinder = (r0: number, c0: number) => {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        const isEdge = r === 0 || r === 6 || c === 0 || c === 6;
-        const isCore = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        matrix[r0 + r][c0 + c] = isEdge || isCore;
-      }
-    }
-  };
-
-  drawFinder(0, 0);
-  drawFinder(0, QR_SIZE - 7);
-  drawFinder(QR_SIZE - 7, 0);
-
-  let state = seed || 13579;
-  for (let r = 0; r < QR_SIZE; r++) {
-    for (let c = 0; c < QR_SIZE; c++) {
-      const inTopLeft = r < 8 && c < 8;
-      const inTopRight = r < 8 && c >= QR_SIZE - 8;
-      const inBottomLeft = r >= QR_SIZE - 8 && c < 8;
-      const inCenterLogo = r >= 8 && r <= 12 && c >= 8 && c <= 12;
-      if (inTopLeft || inTopRight || inBottomLeft || inCenterLogo) continue;
-
-      state = (state * 1103515245 + 12345) & 0x7fffffff;
-      matrix[r][c] = (state % 100) < 48;
-    }
-  }
-  return matrix;
+  url.searchParams.set('token', token);
+  url.searchParams.set('scene', String(scene));
+  url.searchParams.set('api', API_BASE_URL);
+  return url.toString();
 }
 
 export const ScanUploadModal: React.FC<ScanUploadModalProps> = ({
@@ -60,90 +39,118 @@ export const ScanUploadModal: React.FC<ScanUploadModalProps> = ({
   onSyncImage,
   onSyncVideo,
 }) => {
-  const [sessionSeed, setSessionSeed] = useState(() =>
-    Math.floor(1000 + Math.random() * 9000)
-  );
-  const [syncDone, setSyncDone] = useState(false);
-
-  const matrix = useMemo(() => buildQrMatrix(sessionSeed), [sessionSeed]);
-
-  if (!mode) return null;
+  const [token, setToken] = useState(() => generateFileToken());
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [status, setStatus] = useState<'waiting' | 'uploading' | 'done' | 'error'>('waiting');
+  const [statusText, setStatusText] = useState('请使用微信或手机相机扫一扫');
+  const [copied, setCopied] = useState(false);
+  const finishedRef = useRef(false);
 
   const isImage = mode === 'image';
+  const uploadUrl = useMemo(
+    () => buildUploadUrl(token, isImage ? 1 : 2),
+    [token, isImage]
+  );
 
-  const handleRefresh = () => {
-    setSessionSeed(Math.floor(1000 + Math.random() * 9000));
-    setSyncDone(false);
-  };
+  // 每次打开/切换模式都换一条新的匿名上传通道
+  useEffect(() => {
+    if (!mode) return;
+    finishedRef.current = false;
+    setToken(generateFileToken());
+    setStatus('waiting');
+    setStatusText('请使用微信或手机相机扫一扫');
+    setCopied(false);
+  }, [mode]);
 
-  const handleFileFromPhoneSim = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const objectUrl = URL.createObjectURL(file);
-    const cleanName = file.name.replace(/\.[^/.]+$/, '');
-    setSyncDone(true);
-    window.setTimeout(() => {
-      if (isImage) {
-        onSyncImage(objectUrl, cleanName || '手机扫码上传现场图');
-      } else {
-        onSyncVideo(objectUrl, cleanName || '手机扫码上传现场视频');
-      }
-      setSyncDone(false);
-      onClose();
-    }, 350);
-  };
+  // 用真实二维码编码手机上传链接
+  useEffect(() => {
+    if (!mode) return;
+    let cancelled = false;
+    QRCode.toDataURL(uploadUrl, {
+      width: 320,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#18181b', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setStatusText('二维码生成失败，请刷新后重试');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uploadUrl, mode]);
 
-  const handleQuickDemoSync = () => {
-    setSyncDone(true);
-    window.setTimeout(() => {
-      if (isImage) {
-        onSyncImage(
-          assetUrl('/src/assets/images/banner_linyi_logistics_1796272516017.jpg'),
-          `手机扫码同步 · 现场照片 #${sessionSeed}`
-        );
-      } else {
-        // Generate a short valid in-memory video blob via canvas if supported, or fallback caption
-        try {
-          const canvas = document.createElement('canvas');
-          canvas.width = 640;
-          canvas.height = 360;
-          const ctx = canvas.getContext('2d');
-          if (ctx && typeof canvas.captureStream === 'function' && typeof MediaRecorder !== 'undefined') {
-            ctx.fillStyle = '#1E293B';
-            ctx.fillRect(0, 0, 640, 360);
-            ctx.fillStyle = '#FFFFFF';
-            ctx.font = 'bold 28px sans-serif';
-            ctx.fillText('临沂招工现场实拍视频（手机扫码回传）', 64, 175);
-            ctx.fillStyle = '#93C5FD';
-            ctx.font = '20px sans-serif';
-            ctx.fillText(`通道编号：LY-${sessionSeed}`, 210, 225);
+  const handleRefresh = useCallback(() => {
+    finishedRef.current = false;
+    setToken(generateFileToken());
+    setStatus('waiting');
+    setStatusText('已生成新通道，请重新扫码');
+    setCopied(false);
+  }, []);
 
-            const stream = canvas.captureStream(15);
-            const recorder = new MediaRecorder(stream);
-            const chunks: BlobPart[] = [];
-            recorder.ondataavailable = (ev) => {
-              if (ev.data.size > 0) chunks.push(ev.data);
-            };
-            recorder.onstop = () => {
-              const blob = new Blob(chunks, { type: 'video/webm' });
-              const url = URL.createObjectURL(blob);
-              onSyncVideo(url, `手机扫码同步 · 现场短视频 #${sessionSeed}`);
-              setSyncDone(false);
-              onClose();
-            };
-            recorder.start();
-            window.setTimeout(() => recorder.stop(), 300);
-            return;
-          }
-        } catch {
-          // Fallback below
+  // 一体机侧轮询上传结果；手机端 presign -> PUT -> complete 后这里会拿到 fileUrl
+  useEffect(() => {
+    if (!mode || status === 'done') return;
+    let stopped = false;
+    let inFlight = false;
+
+    const tick = async () => {
+      if (stopped || inFlight || finishedRef.current) return;
+      inFlight = true;
+      try {
+        const result = await pollFile(token);
+        if (stopped) return;
+        if (result.pollStatus === 'SUCCESS' && result.fileUrl) {
+          finishedRef.current = true;
+          setStatus('done');
+          setStatusText('已收到手机上传的内容，正在同步到岗位…');
+          const caption = isImage ? '手机扫码上传现场图' : '手机扫码上传现场视频';
+          if (isImage) onSyncImage(result.fileUrl, caption, token);
+          else onSyncVideo(result.fileUrl, caption, token);
+          window.setTimeout(() => onClose(), 400);
+          return;
         }
-        onSyncVideo('', `手机扫码同步 · 现场短视频 #${sessionSeed}`);
+        if (result.pollStatus === 'FAILED') {
+          setStatus('error');
+          setStatusText('上传失败，请刷新二维码后重试');
+          return;
+        }
+        if (result.pollStatus === 'UPLOADING') {
+          setStatus('uploading');
+          setStatusText('手机端正在上传，请稍候…');
+        } else {
+          setStatus('waiting');
+          setStatusText('请使用微信或手机相机扫一扫');
+        }
+      } catch {
+        // 网络抖动时静默重试，不打断扫码流程
+      } finally {
+        inFlight = false;
       }
-      setSyncDone(false);
-      onClose();
-    }, 350);
+    };
+
+    void tick();
+    const timer = window.setInterval(tick, 2000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [token, mode, status, isImage, onSyncImage, onSyncVideo, onClose]);
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(uploadUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setStatusText('复制失败，请直接扫描二维码');
+    }
   };
+
+  if (!mode) return null;
 
   return (
     <div
@@ -166,12 +173,11 @@ export const ScanUploadModal: React.FC<ScanUploadModalProps> = ({
               <h3 className="text-base @[720px]:text-xl font-bold text-zinc-900">
                 {isImage ? '手机扫码上传图片' : '手机扫码上传视频'}
               </h3>
-              <p className="text-xs @[720px]:text-sm text-stone-500 mt-0.5 tabular-nums">
-                传输通道编号：LY-{sessionSeed}
+              <p className="text-xs @[720px]:text-sm text-stone-500 mt-0.5">
+                上传后自动同步到当前岗位，无需手动回传
               </p>
             </div>
           </div>
-
           <button
             type="button"
             onClick={onClose}
@@ -183,34 +189,21 @@ export const ScanUploadModal: React.FC<ScanUploadModalProps> = ({
         </div>
 
         <div className="p-5 @[720px]:p-8 flex flex-col items-center text-center space-y-4">
-          {/* QR Code Canvas */}
           <div className="relative p-4 rounded-2xl bg-white border border-stone-200 shadow-xs">
-            <svg
-              viewBox={`0 0 ${QR_SIZE} ${QR_SIZE}`}
-              className="w-44 h-44 @[720px]:w-56 @[720px]:h-56"
-              aria-hidden="true"
-            >
-              <rect width={QR_SIZE} height={QR_SIZE} fill="#FFFFFF" />
-              {matrix.map((row, r) =>
-                row.map((filled, c) =>
-                  filled ? (
-                    <rect
-                      key={`${r}-${c}`}
-                      x={c}
-                      y={r}
-                      width={1}
-                      height={1}
-                      fill="#18181B"
-                    />
-                  ) : null
-                )
-              )}
-            </svg>
-
-            {/* Center Emblem */}
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt="手机上传二维码"
+                className="w-44 h-44 @[720px]:w-56 @[720px]:h-56"
+              />
+            ) : (
+              <div className="w-44 h-44 @[720px]:w-56 @[720px]:h-56 flex items-center justify-center text-sm text-stone-400">
+                二维码生成中…
+              </div>
+            )}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="w-10 h-10 @[720px]:w-12 @[720px]:h-12 rounded-xl bg-white border border-stone-200 shadow-sm flex items-center justify-center text-[#1E40AF]">
-                {syncDone ? (
+                {status === 'done' ? (
                   <CheckCircle2 className="w-6 h-6 text-emerald-600" />
                 ) : isImage ? (
                   <ImageIcon className="w-5 h-5" />
@@ -223,46 +216,29 @@ export const ScanUploadModal: React.FC<ScanUploadModalProps> = ({
 
           <div className="space-y-1">
             <div className="text-sm @[720px]:text-lg font-semibold text-zinc-900">
-              {syncDone
-                ? '已接收手机端传回内容，正在同步...'
-                : '请使用微信或手机相机扫一扫'}
+              {statusText}
             </div>
             <p className="text-xs @[720px]:text-sm text-stone-500 max-w-sm leading-relaxed">
-              {isImage
-                ? '扫码后可在手机端直接拍摄或从相册选择车间、宿舍环境照片，传回后自动显示在当前岗位中'
-                : '扫码后可在手机端直接录制或从相册选择工作现场短视频，传回后自动同步至当前岗位'}
+              手机扫码后可直接拍照或从相册选择{isImage ? '车间、宿舍现场照片' : '工作现场短视频'}，上传完成后本页会自动同步。
             </p>
           </div>
 
-          <div className="w-full pt-1 space-y-2.5">
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={handleRefresh}
-                className="min-h-[44px] @[720px]:min-h-[52px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs @[720px]:text-base font-semibold text-zinc-800 flex items-center justify-center gap-1.5 transition-colors"
-              >
-                <RefreshCw className="w-4 h-4" />
-                <span>刷新二维码</span>
-              </button>
-
-              <label className="min-h-[44px] @[720px]:min-h-[52px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs @[720px]:text-base font-semibold text-zinc-800 flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-                <Upload className="w-4 h-4 text-[#1E40AF]" />
-                <span>选文件模拟回传</span>
-                <input
-                  type="file"
-                  accept={isImage ? 'image/*' : 'video/*'}
-                  onChange={handleFileFromPhoneSim}
-                  className="hidden"
-                />
-              </label>
-            </div>
-
+          <div className="w-full pt-1 grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={handleQuickDemoSync}
-              className="w-full min-h-[46px] @[720px]:min-h-[54px] rounded-xl bg-[#1E40AF] hover:bg-[#1E3A8A] text-white text-xs @[720px]:text-base font-semibold transition-colors"
+              onClick={handleRefresh}
+              className="min-h-[44px] @[720px]:min-h-[52px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs @[720px]:text-base font-semibold text-zinc-800 flex items-center justify-center gap-1.5 transition-colors"
             >
-              {isImage ? '模拟手机扫码传回现场照片' : '模拟手机扫码传回现场视频'}
+              <RefreshCw className="w-4 h-4" />
+              <span>刷新二维码</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              className="min-h-[44px] @[720px]:min-h-[52px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-xs @[720px]:text-base font-semibold text-zinc-800 flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Clipboard className="w-4 h-4" />
+              <span>{copied ? '链接已复制' : '复制手机链接'}</span>
             </button>
           </div>
         </div>

@@ -28,10 +28,31 @@ import {
   JobListing,
 } from '../types/recruitment';
 
+/**
+ * 扩展福利码：后端没有独立的在线沟通/隐私开关字段，后台把这两个配置
+ * 随 welfareCodes 一起持久化（90=关闭在线沟通，91=手机号中间4位打码）。
+ */
+export const WELFARE_FLAG_CHAT_OFF = 90;
+export const WELFARE_FLAG_MASK_PHONE = 91;
+
+function hasWelfareFlag(codes: unknown, flag: number): boolean {
+  if (!Array.isArray(codes)) return false;
+  return codes.some((c) => Number(c) === flag);
+}
+
+function isExplicitlyDisabled(value: unknown): boolean {
+  return value === false || value === 0 || String(value) === '0' || String(value) === 'false';
+}
+
+function isExplicitlyEnabled(value: unknown): boolean {
+  return value === true || value === 1 || String(value) === '1' || String(value) === 'true';
+}
+
 /** 后端 AppJobListVo -> 前端 JobListing */
 export function jobListVoToJobListing(vo: AppJobListVo): JobListing {
   const publishType = CODE_TO_PUBLISH_TYPE[vo.publishType] ?? 'text';
   const category = toFindTab(vo.jobCategory, vo.regionType);
+  const welfareCodes = vo.welfareCodes ?? [];
   return {
     id: String(vo.jobId),
     category,
@@ -53,7 +74,13 @@ export function jobListVoToJobListing(vo: AppJobListVo): JobListing {
     requirements: '',
     otherNotes: '',
     benefits: [],
-    onlineChatEnabled: true,
+    // 后台配置优先：未配置时保持默认开启；显式关闭或携带关闭标记时隐藏在线沟通
+    onlineChatEnabled:
+      !isExplicitlyDisabled(vo.onlineChat) &&
+      !hasWelfareFlag(welfareCodes, WELFARE_FLAG_CHAT_OFF),
+    hidePhonePartial:
+      isExplicitlyEnabled(vo.maskPhone) ||
+      hasWelfareFlag(welfareCodes, WELFARE_FLAG_MASK_PHONE),
     contactName: vo.contactPerson,
     contactPhone: vo.contactPhone,
     mediaImage: vo.publishType === 2 ? vo.mediaUrl : undefined,
@@ -122,20 +149,26 @@ export function adVoToBanner(vo: AppAdVo): BannerItem {
     title: vo.title,
     subtitle: vo.subtitle,
     actionLabel: vo.actionLabel,
-    // 按后台 linkRoute 映射到求职分类，无法识别时回退本地招聘
-    targetCategory: parseBannerTarget(vo.linkRoute),
+    // 后台未配置（或无法识别）跳转路由时，按钮不展示也不跳转
+    targetCategory: parseBannerTarget(vo.linkRoute) ?? 'local',
+    hasTarget: parseBannerTarget(vo.linkRoute) !== null,
     imageUrl: vo.imageUrl,
     fallbackGradient: 'from-slate-800 via-slate-700 to-blue-900',
   };
 }
 
-/** 把后台广告跳转标识解析为前端求职分类 */
-function parseBannerTarget(linkRoute: string | undefined): FindTab {
-  const route = (linkRoute ?? '').toLowerCase();
+/**
+ * 把后台广告跳转标识解析为前端求职分类。
+ * 未配置或无法识别时返回 null，前端据此隐藏“查看详情”按钮且不跳转。
+ */
+function parseBannerTarget(linkRoute: string | undefined): FindTab | null {
+  const route = (linkRoute ?? '').trim().toLowerCase();
+  if (!route) return null;
   if (/temporar|零工|临时|day|daily/.test(route)) return 'temporary';
   if (/oversea|abroad|国外|出境|海外|global/.test(route)) return 'overseas';
   if (/out.?of.?town|外地|other.?city/.test(route)) return 'out_of_town';
-  return 'local';
+  if (/local|本地|招聘|job|recruit/.test(route)) return 'local';
+  return null;
 }
 
 /** 后端 AppSplashVo -> 前端启动页数据（预留） */

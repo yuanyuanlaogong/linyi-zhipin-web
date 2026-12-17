@@ -46,6 +46,8 @@ export interface BannerItem {
   title: string;
   subtitle: string;
   actionLabel: string;
+  /** 后台是否配置了有效跳转路由；未配置时不展示、不跳转 */
+  hasTarget: boolean;
   targetCategory: FindTab;
   imageUrl: string;
   fallbackGradient: string;

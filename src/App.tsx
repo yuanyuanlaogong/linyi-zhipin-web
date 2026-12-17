@@ -43,10 +43,7 @@ import { fetchAdList, fetchNoticePage, fetchNoticeDetail, fetchSplashCurrent, fe
 import { fetchJobPage, fetchJobDetail } from './api/job';
 import { adVoToBanner, noticeListVoToAnnouncement, noticeDetailVoToAnnouncement, jobListVoToJobListing, jobDetailVoToJobListing, bigScreenVoToSlide } from './api/transform';
 import { FIND_TAB_TO_JOB_CATEGORY, FIND_TAB_TO_REGION_TYPE } from './api/mappings';
-import {
-  INITIAL_ANNOUNCEMENTS,
-  INITIAL_BIG_SCREEN_SLIDES,
-} from './data/seedData';
+import { INITIAL_BIG_SCREEN_SLIDES } from './data/seedData';
 import {
   AnnouncementItem,
   AppPage,
@@ -142,8 +139,8 @@ export default function App() {
   }, [activeThreadId]);
   // Banner 完全由后台数据驱动，不再使用前端写死的图片
   const [banners, setBanners] = useState<BannerItem[]>([]);
-  const [announcements, setAnnouncements] =
-    useState<AnnouncementItem[]>(INITIAL_ANNOUNCEMENTS);
+  // 公告完全由后台数据驱动；后台无公告时展示空态，不再回退到前端写死的默认值
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [jobsLoading, setJobsLoading] = useState(false);
   // 大屏展示数据由后台接口驱动，后端不可用时回退到本地示例
   const [bigScreenSlides, setBigScreenSlides] = useState<BigScreenSlide[]>(
@@ -165,13 +162,12 @@ export default function App() {
       }
       try {
         const noticePage = await fetchNoticePage({ pageNum: 1, pageSize: 10 });
-        if (!cancelled && noticePage.records && noticePage.records.length > 0) {
-          setAnnouncements(
-            noticePage.records.map(noticeListVoToAnnouncement)
-          );
+        if (!cancelled && Array.isArray(noticePage.records)) {
+          // 含空数组：后台清空公告后，前端同步清空，不展示旧默认值
+          setAnnouncements(noticePage.records.map(noticeListVoToAnnouncement));
         }
       } catch {
-        // 后端不可用时回退到本地公告
+        // 后端不可用时保持空数组，展示“暂无公告”
       }
     })();
     return () => {
@@ -261,9 +257,41 @@ export default function App() {
         }
       }
       setJobs(allJobs);
+      // 列表接口不返回后台配置项，异步补拉详情里的在线沟通/隐私标记，
+      // 不阻塞首屏；拿到后仅覆盖这两个字段，卡片按钮随即与后台一致。
+      void patchJobFlags(allJobs);
     } finally {
       setJobsLoading(false);
     }
+  };
+
+  /** 用详情接口补齐列表未返回的后台开关（在线沟通、手机号脱敏） */
+  const patchJobFlags = async (list: JobListing[]) => {
+    if (list.length === 0) return;
+    let cursor = 0;
+    const patches: Record<string, Partial<JobListing>> = {};
+    const workers = Array.from({ length: 4 }, async () => {
+      while (cursor < list.length) {
+        const job = list[cursor++];
+        const id = Number(job.id);
+        if (!Number.isFinite(id) || id <= 0) continue;
+        try {
+          const detail = await fetchJobDetail(id);
+          const full = jobDetailVoToJobListing(detail);
+          patches[job.id] = {
+            onlineChatEnabled: full.onlineChatEnabled,
+            hidePhonePartial: full.hidePhonePartial,
+          };
+        } catch {
+          // 单条详情失败不影响其他岗位
+        }
+      }
+    });
+    await Promise.all(workers);
+    if (Object.keys(patches).length === 0) return;
+    setJobs((prev) =>
+      prev.map((j) => (patches[j.id] ? { ...j, ...patches[j.id] } : j))
+    );
   };
 
   useEffect(() => {
@@ -325,23 +353,17 @@ export default function App() {
   };
 
   const openChatForJob = async (job: JobListing) => {
-    const numericJobId = Number(job.id);
-    if (!Number.isFinite(numericJobId) || numericJobId <= 0) {
-      // 非后端岗位（如本地 mock），沿用本地逻辑
-      const existing = chats.find((c) => c.jobId === job.id);
-      if (existing) {
-        setActiveThreadId(existing.id);
-        setPage('messages');
-        return;
-      }
-      return;
-    }
-
-    // 按 jobId 匹配已加载的会话
-    const matched = chats.find((c) => c.jobId === job.id);
+    // 同一岗位只允许一条会话，重复点击或刷新后重新进入都复用已有记录，
+    // 避免列表里出现两条重复会话（刷新后才被后端数据合并成一条）。
+    const matched = chatsRef.current.find((c) => c.jobId === job.id);
     if (matched) {
       setActiveThreadId(matched.id);
       setPage('messages');
+      return;
+    }
+
+    const numericJobId = Number(job.id);
+    if (!Number.isFinite(numericJobId) || numericJobId <= 0) {
       return;
     }
 
@@ -371,8 +393,19 @@ export default function App() {
         }
       }
 
+      const targetId = `chat-${sessionId > 0 ? sessionId : `local-${numericJobId}`}`;
+      // 后端会话可能已被全局轮询先加载进来，命中时直接复用，不再追加重复条目
+      const alreadyLoaded = chatsRef.current.find(
+        (c) => c.id === targetId || (sessionId > 0 && c.sessionId === sessionId)
+      );
+      if (alreadyLoaded) {
+        setActiveThreadId(alreadyLoaded.id);
+        setPage('messages');
+        return;
+      }
+
       const newThread: ChatThread = {
-        id: `chat-${sessionId > 0 ? sessionId : `local-${numericJobId}`}`,
+        id: targetId,
         jobId: job.id,
         sessionId,
         lastMessageId,
@@ -623,11 +656,38 @@ export default function App() {
           if (stopped) return;
         }
 
+        // 本地占位会话在首次发消息后已拿到真实 sessionId：后端会话接管它，
+        // 同时把当前打开的会话 id 切过去，避免列表里留下两条相同会话
+        const backendSessionIds = new Set(
+          sessions.map((s) => Number(s.sessionId))
+        );
+        const staleLocalIds = new Set(
+          chatsRef.current
+            .filter(
+              (c) =>
+                c.id.startsWith('chat-local-') &&
+                c.sessionId &&
+                backendSessionIds.has(Number(c.sessionId))
+            )
+            .map((c) => c.id)
+        );
+        if (staleLocalIds.size > 0) {
+          const activeLocal = chatsRef.current.find(
+            (c) => staleLocalIds.has(c.id) && c.id === activeThreadRef.current
+          );
+          if (activeLocal?.sessionId) {
+            setActiveThreadId(`chat-${activeLocal.sessionId}`);
+          }
+        }
+
         setChats((prev) => {
           const byId = new Map(prev.map((c) => [c.id, c]));
           const merged: ChatThread[] = sessions.map((s) => {
             const key = `chat-${s.sessionId}`;
-            const old = byId.get(key);
+            // 兼容本地占位会话：首次发消息后才拿到 sessionId，消息要带到后端会话上
+            const old =
+              byId.get(key) ||
+              prev.find((c) => c.sessionId && c.sessionId === s.sessionId);
             return {
               id: key,
               jobId: String(s.jobId),
@@ -647,6 +707,7 @@ export default function App() {
           });
           // 保留本地新建、后端尚未创建会话的条目
           for (const c of prev) {
+            if (staleLocalIds.has(c.id)) continue;
             if (!(c.id in unreadByKey)) merged.push(c);
           }
           return merged;
@@ -797,6 +858,27 @@ export default function App() {
       setChats((prev) =>
         prev.map((t) => {
           if (t.id !== threadId) return t;
+          const realId = result?.messageId ? `m-${result.messageId}` : null;
+          // 轮询可能抢在发送响应之前把同一条消息按真实 id 追加进来。
+          // 这里按 id 去重后再替换乐观消息，避免一条消息显示成两条（刷新后才合并）。
+          const base = t.messages.filter(
+            (m) => m.id !== localId && (!realId || m.id !== realId)
+          );
+          const optimistic = t.messages.find((m) => m.id === localId);
+          const polled = realId
+            ? t.messages.find((m) => m.id === realId)
+            : undefined;
+          const messages = optimistic
+            ? [
+                ...base,
+                {
+                  ...optimistic,
+                  ...(polled ? { timestamp: polled.timestamp } : {}),
+                  id: realId ?? optimistic.id,
+                  sending: false,
+                },
+              ]
+            : base;
           return {
             ...t,
             // 首次发消息时后端可能才创建会话，回填 sessionId
@@ -805,15 +887,7 @@ export default function App() {
               t.lastMessageId ?? 0,
               Number(result?.messageId) || 0
             ),
-            messages: t.messages.map((m) =>
-              m.id === localId
-                ? {
-                    ...m,
-                    id: result?.messageId ? `m-${result.messageId}` : m.id,
-                    sending: false,
-                  }
-                : m
-            ),
+            messages,
           };
         })
       );

@@ -108,6 +108,12 @@ export interface AppJobListVo {
   cityCode: number;
   districtCode: number;
   publishedAt: string;
+  /** 福利码数组；列表接口当前不返回，兼容后端后续补充 */
+  welfareCodes?: number[];
+  /** 是否开启在线沟通（后端若返回则以后端为准） */
+  onlineChat?: boolean | number | string;
+  /** 是否隐藏手机号中间 4 位（后端若返回则以后端为准） */
+  maskPhone?: boolean | number | string;
 }
 
 export interface AppJobDetailVo extends AppJobListVo {

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>手机上传 · 临沂直聘</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f5f4ef;
+      color: #18181b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      background: #fff;
+      border-radius: 20px;
+      padding: 28px 22px;
+      box-shadow: 0 12px 40px rgba(0,0,0,.08);
+    }
+    .icon {
+      width: 52px; height: 52px;
+      border-radius: 14px;
+      background: #1e40af;
+      color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { font-size: 14px; color: #71717a; line-height: 1.7; margin: 0 0 20px; }
+    label {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      min-height: 54px;
+      border: 1px dashed #a1a1aa;
+      border-radius: 14px;
+      font-size: 15px; font-weight: 600;
+      color: #1e40af;
+      cursor: pointer;
+      background: #f8fafc;
+    }
+    input[type="file"] { display: none; }
+    .status {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 12px;
+      font-size: 14px;
+      line-height: 1.6;
+      background: #f4f4f5;
+      color: #3f3f46;
+      word-break: break-all;
+    }
+    .status.ok { background: #ecfdf5; color: #047857; }
+    .status.err { background: #fef2f2; color: #b91c1c; }
+    .tip { margin-top: 18px; font-size: 12px; color: #a1a1aa; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon" id="icon">↑</div>
+    <h1 id="title">手机上传现场图片</h1>
+    <p id="desc">选择手机相册中的图片或现场拍摄，上传后会自动同步到一体机上的招工信息。</p>
+    <label for="file">
+      <span id="pickLabel">选择图片 / 拍照</span>
+    </label>
+    <input id="file" type="file" accept="image/*" />
+    <div class="status" id="status">正在准备上传通道…</div>
+    <div class="tip">上传完成后可直接关闭本页面，返回一体机继续发布</div>
+  </div>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var token = (params.get('token') || '').trim();
+      var scene = Number(params.get('scene') || 1);
+      var api = (params.get('api') || 'https://temp.diaodianbao.shop/zd/api').replace(/\/$/, '');
+      var isVideo = scene === 2;
+      var defaultName = isVideo ? '现场视频.mp4' : '现场照片.jpg';
+
+      var statusEl = document.getElementById('status');
+      var fileEl = document.getElementById('file');
+      if (isVideo) {
+        document.getElementById('title').textContent = '手机上传现场视频';
+        document.getElementById('desc').textContent = '选择手机相册中的视频或现场录制，上传后会自动同步到一体机上的招工信息。';
+        document.getElementById('pickLabel').textContent = '选择视频 / 录制';
+        document.getElementById('icon').textContent = '▶';
+        fileEl.accept = 'video/*';
+      }
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.className = 'status' + (kind ? ' ' + kind : '');
+      }
+
+      function post(path, body) {
+        return fetch(api + path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }).then(function (r) { return r.json(); }).then(function (json) {
+          if (json.code !== 200 && json.code !== 0) throw new Error(json.msg || '接口请求失败');
+          return json.data;
+        });
+      }
+
+      if (!/^[a-fA-F0-9]{32}$/.test(token)) {
+        setStatus('上传通道无效，请返回一体机重新扫码。', 'err');
+        fileEl.disabled = true;
+        return;
+      }
+      setStatus('通道已就绪，请选择' + (isVideo ? '视频' : '图片') + '开始上传。');
+
+      fileEl.addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        fileEl.disabled = true;
+        setStatus('正在创建上传通道…');
+        post('/app/file/presign', {
+          fileToken: token,
+          originalFileName: file.name || defaultName,
+          uploadScene: scene
+        }).then(function (presign) {
+          setStatus('正在上传' + (isVideo ? '视频' : '图片') + '，请勿关闭页面…');
+          var headers = { 'Content-Type': file.type || 'application/octet-stream' };
+          Object.keys(presign.headers || {}).forEach(function (k) { headers[k] = presign.headers[k]; });
+          return fetch(presign.presignedUrl, {
+            method: (presign.method || 'PUT').toUpperCase(),
+            headers: headers,
+            body: file
+          }).then(function (res) {
+            if (!res.ok) throw new Error('上传失败（HTTP ' + res.status + '）');
+            setStatus('文件已上传，正在通知一体机…');
+            return post('/app/file/complete', { fileToken: token });
+          });
+        }).then(function () {
+          setStatus('上传成功！返回一体机即可看到' + (isVideo ? '视频' : '图片') + '，可以继续发布。', 'ok');
+        }).catch(function (err) {
+          setStatus('上传失败：' + (err && err.message ? err.message : '请稍后重试') + '。可返回一体机刷新二维码后重试。', 'err');
+          fileEl.disabled = false;
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

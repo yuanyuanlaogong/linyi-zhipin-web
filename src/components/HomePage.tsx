@@ -181,9 +181,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <div className="absolute inset-x-0 bottom-0 p-4 @[720px]:p-7 flex items-end justify-between gap-4">
                 <div className="min-w-0 flex-1">
-                  <div className="text-[11px] @[720px]:text-sm text-white/80 font-medium mb-1">
-                    广告专场 · 临沂直聘服务
-                  </div>
                   <h2 className="text-base @[720px]:text-2xl font-bold text-white leading-snug text-balance line-clamp-2">
                     {currentBanner.title}
                   </h2>
@@ -191,14 +188,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {currentBanner.subtitle}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigateFind(currentBanner.targetCategory)}
-                  className="shrink-0 min-h-[44px] px-4 @[720px]:px-6 py-2 @[720px]:py-3 rounded-xl bg-white text-zinc-900 font-semibold text-xs @[720px]:text-base hover:bg-stone-100 active:scale-[0.98] transition-all whitespace-nowrap flex items-center gap-1.5"
-                >
-                  <span>{currentBanner.actionLabel}</span>
-                  <ArrowRight className="w-3.5 h-3.5 @[720px]:w-4 @[720px]:h-4" />
-                </button>
+                {currentBanner.hasTarget && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigateFind(currentBanner.targetCategory)}
+                    className="shrink-0 min-h-[44px] px-4 @[720px]:px-6 py-2 @[720px]:py-3 rounded-xl bg-white text-zinc-900 font-semibold text-xs @[720px]:text-base hover:bg-stone-100 active:scale-[0.98] transition-all whitespace-nowrap flex items-center gap-1.5"
+                  >
+                    <span>{currentBanner.actionLabel || '查看详情'}</span>
+                    <ArrowRight className="w-3.5 h-3.5 @[720px]:w-4 @[720px]:h-4" />
+                  </button>
+                )}
               </div>
             </div>
 

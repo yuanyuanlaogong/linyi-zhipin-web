@@ -272,9 +272,13 @@ export const HirePage: React.FC<HirePageProps> = ({
       workTime: workingHours.trim(),
       requirements: requirements.trim() || '身体健康，踏实肯干',
       otherNotes: otherNotes.trim() || undefined,
-      welfareCodes: selectedBenefits
-        .map((b) => WELFARE_LABEL_TO_CODE[b] ?? 0)
-        .filter((c) => c > 0),
+      welfareCodes: [
+        ...selectedBenefits
+          .map((b) => WELFARE_LABEL_TO_CODE[b] ?? 0)
+          .filter((c) => c > 0),
+        // 91：后台约定的“手机号中间4位打码”配置标记
+        ...(hidePhonePartial ? [91] : []),
+      ],
       detailAddress:
         locationScope === 'linyi'
           ? detailAddress.trim() || `山东省临沂市${linyiDistrict}`
@@ -1499,9 +1503,9 @@ export const HirePage: React.FC<HirePageProps> = ({
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-zinc-900">招工信息发布成功</h3>
+              <h3 className="text-lg font-bold text-zinc-900">招工信息已提交审核</h3>
               <p className="text-sm text-stone-600 mt-1 line-clamp-2">
-                “{publishedResult.job.title}” 已同步上线至求职大厅，求职者可直接联系您。
+                审核通过后，求职者可直接联系您。
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3 pt-2">
@@ -1539,13 +1543,15 @@ export const HirePage: React.FC<HirePageProps> = ({
       <ScanUploadModal
         mode={scanUploadMode}
         onClose={() => setScanUploadMode(null)}
-        onSyncImage={(url, caption) => {
+        onSyncImage={(url, caption, fileToken) => {
           setMediaImage(url);
           setMediaCaption(caption);
+          setMediaFileToken(fileToken);
         }}
-        onSyncVideo={(url, caption) => {
+        onSyncVideo={(url, caption, fileToken) => {
           setMediaVideoUrl(url);
           setMediaCaption(caption);
+          setMediaFileToken(fileToken);
         }}
       />
     </div>

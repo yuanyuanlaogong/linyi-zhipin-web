@@ -29,11 +29,14 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
 
   if (!job) return null;
 
-  const maskedPhone = maskPhoneMiddle(job.contactPhone);
+  // 后台未勾选“隐藏手机号中间4位”时展示完整号码，由后台配置决定
+  const displayPhone = job.hidePhonePartial
+    ? maskPhoneMiddle(job.contactPhone)
+    : job.contactPhone;
 
   const handleCopyPhone = async () => {
     try {
-      await navigator.clipboard.writeText(maskedPhone);
+      await navigator.clipboard.writeText(displayPhone);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -211,7 +214,7 @@ export const JobDetailSheet: React.FC<JobDetailSheetProps> = ({
                 招工联系方式 · {job.contactName}
               </div>
               <div className="text-base @[720px]:text-xl font-bold text-zinc-900 tabular-nums mt-0.5">
-                {maskedPhone}
+                {displayPhone}
               </div>
               {job.contactWechat && (
                 <div className="text-xs @[720px]:text-sm text-stone-600 mt-0.5">
