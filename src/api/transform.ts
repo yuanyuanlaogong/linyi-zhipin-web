@@ -29,8 +29,8 @@ import {
 } from '../types/recruitment';
 
 /**
- * 扩展福利码：后端没有独立的在线沟通/隐私开关字段，后台把这两个配置
- * 随 welfareCodes 一起持久化（90=关闭在线沟通，91=手机号中间4位打码）。
+ * 兼容旧数据：早期尝试用 welfareCodes 90/91 存开关，但后端福利码只放行 1~8。
+ * 现在以后台写入 otherNotes 的 LJ_CFG 标记为准，旧扩展码仅作回退读取。
  */
 export const WELFARE_FLAG_CHAT_OFF = 90;
 export const WELFARE_FLAG_MASK_PHONE = 91;
@@ -38,6 +38,38 @@ export const WELFARE_FLAG_MASK_PHONE = 91;
 function hasWelfareFlag(codes: unknown, flag: number): boolean {
   if (!Array.isArray(codes)) return false;
   return codes.some((c) => Number(c) === flag);
+}
+
+/** 后端接口没有独立开关字段，后台把配置写入 otherNotes 的隐藏标记中 */
+const CONFIG_MARKER_RE = /\s*\[\[LJ_CFG:([^\]]*)\]\]\s*/g;
+
+export function parseJobConfig(raw: unknown): {
+  text: string;
+  onlineChat?: boolean;
+  maskPhone?: boolean;
+} {
+  const source = String(raw ?? '');
+  let onlineChat: boolean | undefined;
+  let maskPhone: boolean | undefined;
+  const text = source.replace(CONFIG_MARKER_RE, (_match, body: string) => {
+    body.split(';').forEach((part) => {
+      if (part === 'chat=0') onlineChat = false;
+      if (part === 'chat=1') onlineChat = true;
+      if (part === 'mask=0') maskPhone = false;
+      if (part === 'mask=1') maskPhone = true;
+    });
+    return ' ';
+  }).trim();
+  return { text, onlineChat, maskPhone };
+}
+
+export function withJobConfig(
+  raw: unknown,
+  flags: { onlineChat: boolean; maskPhone: boolean }
+): string {
+  const base = parseJobConfig(raw).text;
+  const marker = `[[LJ_CFG:chat=${flags.onlineChat ? 1 : 0};mask=${flags.maskPhone ? 1 : 0}]]`;
+  return base ? `${base} ${marker}` : marker;
 }
 
 function isExplicitlyDisabled(value: unknown): boolean {
@@ -53,6 +85,7 @@ export function jobListVoToJobListing(vo: AppJobListVo): JobListing {
   const publishType = CODE_TO_PUBLISH_TYPE[vo.publishType] ?? 'text';
   const category = toFindTab(vo.jobCategory, vo.regionType);
   const welfareCodes = vo.welfareCodes ?? [];
+  const cfg = parseJobConfig(vo.otherNotes);
   return {
     id: String(vo.jobId),
     category,
@@ -72,15 +105,17 @@ export function jobListVoToJobListing(vo: AppJobListVo): JobListing {
     salary: formatSalary(vo.salaryMin, vo.salaryMax, vo.salaryUnit),
     settlementMethod: CODE_TO_SETTLEMENT[vo.settlementMethod] ?? '面议',
     requirements: '',
-    otherNotes: '',
+    otherNotes: cfg.text,
     benefits: [],
     // 后台配置优先：未配置时保持默认开启；显式关闭或携带关闭标记时隐藏在线沟通
     onlineChatEnabled:
-      !isExplicitlyDisabled(vo.onlineChat) &&
-      !hasWelfareFlag(welfareCodes, WELFARE_FLAG_CHAT_OFF),
+      cfg.onlineChat ??
+      (!isExplicitlyDisabled(vo.onlineChat) &&
+        !hasWelfareFlag(welfareCodes, WELFARE_FLAG_CHAT_OFF)),
     hidePhonePartial:
-      isExplicitlyEnabled(vo.maskPhone) ||
-      hasWelfareFlag(welfareCodes, WELFARE_FLAG_MASK_PHONE),
+      cfg.maskPhone ??
+      (isExplicitlyEnabled(vo.maskPhone) ||
+        hasWelfareFlag(welfareCodes, WELFARE_FLAG_MASK_PHONE)),
     contactName: vo.contactPerson,
     contactPhone: vo.contactPhone,
     mediaImage: vo.publishType === 2 ? vo.mediaUrl : undefined,
@@ -98,12 +133,15 @@ export function jobListVoToJobListing(vo: AppJobListVo): JobListing {
 /** 后端 AppJobDetailVo -> 前端 JobListing（含完整字段） */
 export function jobDetailVoToJobListing(vo: AppJobDetailVo): JobListing {
   const base = jobListVoToJobListing(vo);
+  const cfg = parseJobConfig(vo.otherNotes);
   return {
     ...base,
+    onlineChatEnabled: cfg.onlineChat ?? base.onlineChatEnabled,
+    hidePhonePartial: cfg.maskPhone ?? base.hidePhonePartial,
     jobContent: vo.workContent,
     workingHours: vo.workTime,
     requirements: vo.requirements,
-    otherNotes: vo.otherNotes,
+    otherNotes: cfg.text,
     contactWechat: vo.contactWechat,
     benefits: (vo.welfareCodes ?? []).map(
       (c) => WELFARE_CODE_TO_LABEL[c] ?? ''

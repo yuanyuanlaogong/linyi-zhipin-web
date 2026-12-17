@@ -26,6 +26,7 @@ import {
   linyiDistrictsFromTree,
 } from '../api/mappings';
 import { AppJobSubmitRequest } from '../api/types';
+import { withJobConfig } from '../api/transform';
 import {
   BENEFIT_OPTIONS,
   LINYI_DISTRICTS,
@@ -116,7 +117,7 @@ export const HirePage: React.FC<HirePageProps> = ({
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactWechat, setContactWechat] = useState('');
-  const [hidePhonePartial, setHidePhonePartial] = useState(true);
+  const [hidePhonePartial, setHidePhonePartial] = useState(false);
   const [mediaImage, setMediaImage] = useState('');
   const [mediaVideoUrl, setMediaVideoUrl] = useState('');
   const [mediaCaption, setMediaCaption] = useState('');
@@ -271,14 +272,13 @@ export const HirePage: React.FC<HirePageProps> = ({
       workContent: jobContent.trim(),
       workTime: workingHours.trim(),
       requirements: requirements.trim() || '身体健康，踏实肯干',
-      otherNotes: otherNotes.trim() || undefined,
-      welfareCodes: [
-        ...selectedBenefits
-          .map((b) => WELFARE_LABEL_TO_CODE[b] ?? 0)
-          .filter((c) => c > 0),
-        // 91：后台约定的“手机号中间4位打码”配置标记
-        ...(hidePhonePartial ? [91] : []),
-      ],
+      otherNotes: withJobConfig(otherNotes.trim(), {
+        onlineChat: true,
+        maskPhone: hidePhonePartial,
+      }),
+      welfareCodes: selectedBenefits
+        .map((b) => WELFARE_LABEL_TO_CODE[b] ?? 0)
+        .filter((c) => c > 0),
       detailAddress:
         locationScope === 'linyi'
           ? detailAddress.trim() || `山东省临沂市${linyiDistrict}`
@@ -315,9 +315,10 @@ export const HirePage: React.FC<HirePageProps> = ({
         salary: `${salaryNum.trim()} ${salaryUnit}`,
         settlementMethod,
         requirements: req.requirements,
-        otherNotes: req.otherNotes ?? '',
+        otherNotes: otherNotes.trim(),
         benefits: selectedBenefits,
         onlineChatEnabled: true,
+        hidePhonePartial,
         contactName: req.contactPerson,
         contactPhone: req.contactPhone,
         contactWechat: req.contactWechat,
@@ -367,7 +368,10 @@ export const HirePage: React.FC<HirePageProps> = ({
       workContent: overseasContent.trim(),
       workTime: '按目标国家法定工时及加班倍率执行',
       requirements: overseasRequirements.trim(),
-      otherNotes: overseasNotes.trim() || undefined,
+      otherNotes: withJobConfig(overseasNotes.trim(), {
+        onlineChat: true,
+        maskPhone: hidePhonePartial,
+      }),
       welfareCodes: [2, 3, 7],
       countryName: overseasCountry,
       contractTerm: overseasContract,
@@ -397,6 +401,7 @@ export const HirePage: React.FC<HirePageProps> = ({
         otherNotes: overseasNotes.trim(),
         benefits: ['包住', '交社保', '按时发薪'],
         onlineChatEnabled: true,
+        hidePhonePartial,
         contactName: overseasContactName.trim(),
         contactPhone: overseasContactPhone.trim(),
         postedAt: '等待审核',
@@ -454,7 +459,10 @@ export const HirePage: React.FC<HirePageProps> = ({
       workContent: tempContent.trim(),
       workTime: tempHours.trim(),
       requirements: tempRequirements.trim(),
-      otherNotes: `${tempWorkDate}；严格按约定工价现结，请携带身份证原件报到。`,
+      otherNotes: withJobConfig(
+        `${tempWorkDate}；严格按约定工价现结，请携带身份证原件报到。`,
+        { onlineChat: true, maskPhone: hidePhonePartial }
+      ),
       welfareCodes: [7],
       recruitCount: headcount,
       workDateText: tempWorkDate,
@@ -480,9 +488,10 @@ export const HirePage: React.FC<HirePageProps> = ({
         salary: tempWage.trim(),
         settlementMethod: tempSettlement,
         requirements: req.requirements,
-        otherNotes: req.otherNotes ?? '',
+        otherNotes: `${tempWorkDate}；严格按约定工价现结，请携带身份证原件报到。`,
         benefits: ['按时发薪'],
         onlineChatEnabled: true,
+        hidePhonePartial,
         contactName: req.contactPerson,
         contactPhone: req.contactPhone,
         headcount,

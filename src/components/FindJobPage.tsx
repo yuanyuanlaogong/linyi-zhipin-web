@@ -403,7 +403,10 @@ export const FindJobPage: React.FC<FindJobPageProps> = ({
               {/* Card bottom action bar */}
               <div className="px-4 py-2.5 @[720px]:px-6 @[720px]:py-3.5 bg-stone-50/70 border-t border-stone-100 flex items-center justify-between gap-3">
                 <span className="text-xs @[720px]:text-sm text-stone-600 truncate tabular-nums">
-                  联系人：{job.contactName} · {maskPhoneMiddle(job.contactPhone)}
+                  联系人：{job.contactName} ·{' '}
+                  {job.hidePhonePartial
+                    ? maskPhoneMiddle(job.contactPhone)
+                    : job.contactPhone}
                 </span>
 
                 <div className="flex items-center gap-2 shrink-0">
