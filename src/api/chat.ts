@@ -8,6 +8,7 @@ import {
   AppChatMessagePollRequest,
   AppChatMessagePollResult,
   AppChatSendRequest,
+  AppChatReadRequest,
   AppChatSendResult,
   AppChatSessionByJobRequest,
   AppChatSessionPageRequest,
@@ -48,6 +49,12 @@ export function pollMessages(params: AppChatMessagePollRequest) {
 export function sendMessage(jobId: number, content: string) {
   const body: AppChatSendRequest = { jobId, content };
   return http.post<AppChatSendResult>('/app/chat/message/send', body);
+}
+
+/** 上报会话已读位置（展示消息后调用） */
+export function markMessageRead(sessionId: number, lastReadMessageId: number) {
+  const body: AppChatReadRequest = { sessionId, lastReadMessageId };
+  return http.post<void>('/app/chat/message/read', body);
 }
 
 // ===== 本地已读游标 =====

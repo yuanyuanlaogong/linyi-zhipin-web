@@ -34,6 +34,7 @@ import {
   fetchSessionPage,
   fetchMessagePage,
   getChatReadMap,
+  markMessageRead,
   pollMessages,
   sendMessage as apiSendMessage,
   setChatReadCursor,
@@ -484,14 +485,15 @@ export default function App() {
         contactPhone: '',
         salary: '',
         location: '',
-        // 首屏先用 1 占位，全局轮询随后按已读游标修正为准确条数
-        // latestSenderType 缺失时不做过滤，交给消息详情按 senderType 精确判断
+        // 优先用后端 unreadCount；老后端无该字段时回退本地已读游标估算
         unreadCount:
-          (Number.isNaN(Number(s.latestSenderType)) ||
-            Number(s.latestSenderType) === 2) &&
-          Number(s.latestMessageId) > (readMap[String(s.sessionId)] ?? 0)
-            ? 1
-            : 0,
+          typeof s.unreadCount === 'number'
+            ? s.unreadCount
+            : (Number.isNaN(Number(s.latestSenderType)) ||
+                Number(s.latestSenderType) === 2) &&
+              Number(s.latestMessageId) > (readMap[String(s.sessionId)] ?? 0)
+              ? 1
+              : 0,
         messages: [],
       }));
       if (threads.length > 0) {
@@ -591,6 +593,9 @@ export default function App() {
         );
         if (latest > 0 && current.sessionId) {
           setChatReadCursor(current.sessionId, latest);
+          void markMessageRead(current.sessionId, latest).catch(() => {
+            // 已读上报失败不影响本地展示
+          });
         }
       } catch {
         // 轮询失败静默重试，不打断用户
@@ -621,38 +626,30 @@ export default function App() {
 
         for (const s of sessions) {
           const key = `chat-${s.sessionId}`;
-          const cursor = readMap[String(s.sessionId)] ?? 0;
           const latest = Number(s.latestMessageId) || 0;
 
           if (key === activeId) {
             // 正在看这个会话：收到即已读，推进游标避免退出后误报
             setChatReadCursor(s.sessionId, latest);
+            void markMessageRead(s.sessionId, latest).catch(() => {
+              // 已读上报失败不影响本地展示
+            });
             unreadByKey[key] = 0;
             continue;
           }
-          // 只统计对方（管理员）发来的消息；latestSenderType 1=用户自己
-          // 会话 VO 若不返回该字段，则不过滤，交给消息详情按 senderType 精确判断
+          // 优先使用后端返回的真实未读数；老后端无该字段时回退本地游标估算
+          if (typeof s.unreadCount === 'number') {
+            unreadByKey[key] = s.unreadCount;
+            continue;
+          }
+          const cursor = readMap[String(s.sessionId)] ?? 0;
           const senderType = Number(s.latestSenderType);
-          const fromOther =
-            Number.isNaN(senderType) || senderType === 2;
+          const fromOther = Number.isNaN(senderType) || senderType === 2;
           if (!fromOther || latest <= cursor) {
             unreadByKey[key] = 0;
             continue;
           }
-
-          let count = 1;
-          try {
-            const msgPage = await fetchMessagePage({
-              sessionId: s.sessionId,
-              pageSize: 50,
-            });
-            count = (msgPage.records ?? []).filter(
-              (m) => m.messageId > cursor && m.senderType === 2
-            ).length;
-          } catch {
-            // 精确条数拉取失败时至少提示 1 条
-          }
-          unreadByKey[key] = Math.max(count, 1);
+          unreadByKey[key] = 1;
           if (stopped) return;
         }
 
@@ -1091,6 +1088,12 @@ export default function App() {
                   const thread = chatsRef.current.find((c) => c.id === id);
                   if (thread?.sessionId) {
                     setChatReadCursor(thread.sessionId, thread.lastMessageId ?? 0);
+                    void markMessageRead(
+                      thread.sessionId,
+                      thread.lastMessageId ?? 0
+                    ).catch(() => {
+                      // 已读上报失败不影响本地展示
+                    });
                   }
                   // 每次进入会话都拉取最新消息（含历史 + 增量），避免「消息已加载过」后
                   // 对方新发的消息在列表页只亮角标、进入会话却看不到最新内容的 bug

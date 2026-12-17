@@ -110,7 +110,9 @@ export interface AppJobListVo {
   publishedAt: string;
   /** 福利码数组；列表接口当前不返回，兼容后端后续补充 */
   welfareCodes?: number[];
-  /** 是否开启在线沟通（后端若返回则以后端为准） */
+  /** 是否开启在线沟通（后端实际字段；兼容早期文档的 onlineChat） */
+  onlineChatEnabled?: boolean | number | string;
+  /** 兼容早期文档命名 */
   onlineChat?: boolean | number | string;
   /** 是否隐藏手机号中间 4 位（后端若返回则以后端为准） */
   maskPhone?: boolean | number | string;
@@ -167,6 +169,12 @@ export interface AppJobSubmitRequest {
   detailAddress?: string;
   mediaFileToken?: string;
   mediaCaption?: string;
+  /** 是否开启在线沟通（后端实际字段名） */
+  onlineChatEnabled?: boolean;
+  /** 兼容文档命名 */
+  onlineChat?: boolean;
+  /** 是否隐藏手机号中间 4 位 */
+  maskPhone?: boolean;
 }
 
 export interface AppJobSubmitResult {
@@ -186,6 +194,14 @@ export interface AppChatSessionVo {
   latestSenderType: number; // 1应用用户，2管理员
   latestMessageAt: string;
   createdAt: string;
+  /** 后端返回的未读消息数 */
+  unreadCount?: number;
+}
+
+/** C端上报已读位置 */
+export interface AppChatReadRequest {
+  sessionId: number;
+  lastReadMessageId: number;
 }
 
 export interface AppChatMessageVo {

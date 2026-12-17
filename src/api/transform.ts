@@ -61,8 +61,10 @@ export function jobListVoToJobListing(vo: AppJobListVo): JobListing {
     requirements: '',
     otherNotes: '',
     benefits: [],
-    // 只读取后端正式字段：未返回时默认开启在线沟通、手机号明文展示
-    onlineChatEnabled: !isExplicitlyDisabled(vo.onlineChat),
+    // 后端实际字段为 onlineChatEnabled，兼容早期文档命名 onlineChat；未返回时默认开启
+    onlineChatEnabled: !isExplicitlyDisabled(
+      vo.onlineChatEnabled ?? vo.onlineChat
+    ),
     hidePhonePartial: isExplicitlyEnabled(vo.maskPhone),
     contactName: vo.contactPerson,
     contactPhone: vo.contactPhone,
