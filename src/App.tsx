@@ -936,8 +936,10 @@ export default function App() {
 
   return (
     <div className="min-h-dvh w-full bg-[#E6E1D6] flex items-center justify-center overflow-hidden">
-      {/* 1080 * 1920 (9:16) Portrait Vertical Canvas */}
-      <div className="@container relative w-full h-dvh sm:w-auto sm:h-dvh sm:aspect-[9/16] max-w-[1080px] max-h-[1920px] bg-[#F7F6F2] flex flex-col overflow-hidden sm:shadow-2xl sm:border-x sm:border-stone-300/80">
+      {/* Responsive canvas: fills the viewport on tablets / kiosk screens.
+          Container queries (@[720px]) inside scale typography and spacing up
+          automatically once the canvas is wide enough. */}
+      <div className="@container relative w-full h-dvh bg-[#F7F6F2] flex flex-col overflow-hidden">
         {/* Top App Bar (<= 6.5% height) */}
         <header className="h-14 @[720px]:h-20 px-4 @[720px]:px-7 bg-white/95 backdrop-blur-md border-b border-stone-200 flex items-center justify-between gap-4 shrink-0 z-30">
           <div className="flex items-center gap-2 min-w-0">
