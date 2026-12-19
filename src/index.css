@@ -38,3 +38,35 @@
 .text-balance {
   text-wrap: balance;
 }
+
+/* ── 占位符兼容性修复 ─────────────────────────────────────────────
+   Tailwind v4 的 preflight 默认用
+   color-mix(in oklab, currentcolor 50%, transparent) 作为 placeholder 颜色。
+   就业一体机常用的定制 WebView / 旧内核浏览器不支持 oklab 或 color-mix，
+   会把该颜色解析为 transparent，导致「我要招工」表单里所有提示文字看不到；
+   手机浏览器内核较新，所以表现正常。
+
+   这里用最通用的 hex 颜色显式覆盖，并补齐各厂商前缀以兼容旧 WebView / IE 内核。
+   放在 @layer 之外，优先级高于 Tailwind preflight，确保真正生效。 */
+input::placeholder,
+textarea::placeholder {
+  color: #90949c;
+  opacity: 1;
+}
+
+input::-webkit-input-placeholder,
+textarea::-webkit-input-placeholder {
+  color: #90949c;
+  opacity: 1;
+}
+
+input::-moz-placeholder,
+textarea::-moz-placeholder {
+  color: #90949c;
+  opacity: 1;
+}
+
+input:-ms-input-placeholder,
+textarea:-ms-input-placeholder {
+  color: #90949c;
+}
